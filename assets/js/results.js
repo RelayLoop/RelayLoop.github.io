@@ -47,4 +47,18 @@ window.RESULTS = {
       "RelayLoop (alternating + pruning)": [261.97, 432.51, 701.92, 1092.03, 1277.46],
     },
   },
+  // Output quality at C=16, 2xA100: 20 prompts per benchmark from all seven (seed 42, without replacement),
+  // same M13 template and input tokens for every method, greedy to EOS or 1,024 new tokens.
+  // acc and passAgree: equal-weight mean over the six graded benchmarks (MT-Bench first turn, no judge, excluded).
+  // tokAgree, exact, prefix: equal-weight mean over all seven. Values in percent.
+  accuracy: [
+    { mode: "AR (DP=2)", acc: 51.67, passAgree: 100.0, tokAgree: 100.0, exact: 100.0, prefix: 100.0 },
+    { mode: "DFlash2 block SD (DP=2)", acc: 54.17, passAgree: 90.83, tokAgree: 20.18, exact: 4.29, prefix: 17.95 },
+    { mode: "2DSD (DP=2)", acc: 55.83, passAgree: 92.5, tokAgree: 17.89, exact: 3.57, prefix: 15.61 },
+    { mode: "SSD", acc: 55.0, passAgree: 95.0, tokAgree: 20.34, exact: 2.86, prefix: 17.2 },
+    { mode: "RelayLoop, lockstep", acc: 55.0, passAgree: 93.33, tokAgree: 19.43, exact: 2.86, prefix: 16.74, ours: true },
+    { mode: "RelayLoop, async, fixed roles", acc: 53.33, passAgree: 93.33, tokAgree: 21.56, exact: 4.29, prefix: 18.19, ours: true },
+    { mode: "RelayLoop, async, alternating", acc: 50.83, passAgree: 92.5, tokAgree: 20.64, exact: 3.57, prefix: 18.02, ours: true },
+    { mode: "RelayLoop, async, alternating + pruning", acc: 53.33, passAgree: 91.67, tokAgree: 22.32, exact: 5.0, prefix: 19.57, ours: true },
+  ],
 };

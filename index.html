@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Lossless Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop moves the first core pass of a looped transformer to a second GPU, where it reviews the current block and speculates the next one while the first GPU finishes verification. Lossless, no training, up to 1.52x over single-GPU block speculative decoding.">
-  <link rel="stylesheet" href="assets/css/site.css?v=3">
+  <link rel="stylesheet" href="assets/css/site.css?v=4">
   <link rel="icon" href="assets/figures/logo.svg">
 </head>
 <body id="top">
@@ -43,7 +43,7 @@
 <section class="wide" id="teaser">
   <figure>
     <div class="chart" id="chart-teaser"></div>
-    <figcaption><b>RelayLoop is 1.38–1.52× faster than single-GPU block speculative decoding in every setting, with identical greedy outputs and no training.</b> Speedup over DFlash2 block SD with one request; whiskers are 95% CIs over 40 prompts (GSM8K, MATH-500, HumanEval, MT-Bench), 512 new tokens each. VarLoop is TML-d24-varloop with the 2DSD DFlash-2 drafter; Dory is NVIDIA Dory1.0-4B with the 2DSD DFlash drafter.</figcaption>
+    <figcaption><b>RelayLoop is 1.38–1.52× faster than single-GPU block speculative decoding in every setting, with no training and no change in accuracy.</b> Speedup over DFlash2 block SD with one request; whiskers are 95% CIs over 40 prompts (GSM8K, MATH-500, HumanEval, MT-Bench), 512 new tokens each. VarLoop is TML-d24-varloop with the 2DSD DFlash-2 drafter; Dory is NVIDIA Dory1.0-4B with the 2DSD DFlash drafter.</figcaption>
   </figure>
 </section>
 
@@ -61,7 +61,7 @@
     <div class="stat"><div class="v">1.40×</div><div class="l">over 1-GPU block SD, VarLoop R=3, 2×A100</div></div>
     <div class="stat"><div class="v">1.52×</div><div class="l">over 1-GPU block SD, Dory-4B, 2×H100</div></div>
     <div class="stat"><div class="v">3.6×</div><div class="l">over autoregressive decoding, one request</div></div>
-    <div class="stat"><div class="v">0</div><div class="l">training steps; outputs match greedy block SD</div></div>
+    <div class="stat"><div class="v">0</div><div class="l">training steps; same accuracy as greedy block SD</div></div>
   </div>
 </section>
 
@@ -149,10 +149,23 @@
     <details class="table-toggle"><summary>Show as table (tok/s)</summary><div class="tbl-wrap"><table id="tbl-m13"></table></div></details>
   </figure>
 
+  <h3>Output quality</h3>
+  <p>To check that speculation does not change answers, we ran every method at 16 concurrent requests on 2×A100 over 20 prompts from each of the seven benchmarks (seed 42), with the same prompts and input tokens, greedy decoding to EOS or 1,024 new tokens. Accuracy is graded on the six benchmarks with reference answers; MT-Bench uses the first turn and no judge, so it only counts toward the agreement columns.</p>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>Method</th><th class="n">Accuracy</th><th class="n">Same pass/fail as AR</th><th class="n">Same token at each position</th><th class="n">Identical output</th><th class="n">Common prefix / AR length</th></tr></thead>
+    <tbody id="tbl-acc"></tbody>
+  </table>
+  </div>
+  <p class="muted">Accuracy and pass/fail agreement: equal-weight mean over six graded benchmarks. The other three columns: equal-weight mean over all seven. Each benchmark first averages its 20 prompts.</p>
+  <p><b>Accuracy does not move.</b> Every method lands between 50.8% and 55.8%, against 51.7% for AR. With 120 graded answers one answer is worth 0.8 points: the largest gap from AR, 4.2 points, is five answers, and each method disagrees with AR on only 6–10 prompts, in both directions. None of these gaps is a real difference. RelayLoop gives the same pass/fail verdict as AR on 92–93% of prompts, in the same range as the baselines (91–95%).</p>
+  <p><b>No method reproduces AR token for token at this batch size, including plain block SD.</b> Block SD is exact in exact arithmetic, yet only 4% of its outputs match AR exactly and the shared prefix averages 18% of the AR length. In bf16, verifying 8 tokens at a time and batching 16 requests change the rounding, a near-tie between two tokens flips, and the sequences part ways from there. RelayLoop sits in the same band as block SD on all three measures (prefix 17–20% against 18%), so splitting the loop adds no divergence beyond what any speculative decoder already has.</p>
+
   <h3>Limitations</h3>
   <ul>
     <li>Needs a model whose shallow passes are readable: the review must guess the verdict well. Fixed-depth Inkling 2 Mini does not qualify.</li>
     <li>It trades throughput for latency. Two independent replicas serve more total tokens once a node holds 16 or more requests.</li>
+    <li>"Lossless" holds in exact arithmetic. In bf16 with batching, outputs drift from AR after a near-tie, as they do for every speculative decoder we ran; accuracy is unchanged.</li>
     <li>Greedy decoding only so far; sampling with fixed per-position noise is next. All timings come from our own engine; the official 2DSD vLLM branch has not been run.</li>
   </ul>
 </section>
@@ -189,11 +202,11 @@
 
 <footer>RelayLoop · project page · 2026</footer>
 
-<script src="assets/data/demo.js?v=3"></script>
-<script src="assets/js/results.js?v=3"></script>
-<script src="assets/js/schedule.js?v=3"></script>
-<script src="assets/js/demo.js?v=3"></script>
-<script src="assets/js/charts.js?v=3"></script>
-<script src="assets/js/page.js?v=3"></script>
+<script src="assets/data/demo.js?v=4"></script>
+<script src="assets/js/results.js?v=4"></script>
+<script src="assets/js/schedule.js?v=4"></script>
+<script src="assets/js/demo.js?v=4"></script>
+<script src="assets/js/charts.js?v=4"></script>
+<script src="assets/js/page.js?v=4"></script>
 </body>
 </html>

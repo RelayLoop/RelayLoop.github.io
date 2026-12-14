@@ -92,6 +92,11 @@
     keys.map((k) => `<tr class="${k.startsWith("RelayLoop") ? "ours" : ""}"><td>${k}</td>` +
       R.m13.series[k].map((v) => `<td class="n">${v.toFixed(0)}</td>`).join("") + "</tr>").join("") + "</tbody>";
 
+  const pct = (v) => v.toFixed(2) + "%";
+  document.getElementById("tbl-acc").innerHTML = R.accuracy.map((r) =>
+    `<tr class="${r.ours ? "ours" : ""}"><td>${r.mode}</td><td class="n">${pct(r.acc)}</td><td class="n">${pct(r.passAgree)}</td>` +
+    `<td class="n">${pct(r.tokAgree)}</td><td class="n">${pct(r.exact)}</td><td class="n">${pct(r.prefix)}</td></tr>`).join("");
+
   // ------------------------------------------------------------------ nav highlight
   const links = [...document.querySelectorAll(".nav a[href^='#']")].filter((a) => a.getAttribute("href").length > 1);
   const io2 = new IntersectionObserver((es) => {
