@@ -89,7 +89,7 @@
       for (const s of SCENES) {
         if (t >= s.t0 && t < s.t1 + (s === SCENES[SCENES.length - 1] ? 1 : 0)) {
           const local = t - s.t0, len = s.t1 - s.t0;
-          const alpha = Math.min(fadeIn(local, 0, 0.45), 1 - fadeIn(local, len - 0.45, 0.45));
+          const alpha = Math.min(s === SCENES[0] ? 1 : fadeIn(local, 0, 0.45), 1 - fadeIn(local, len - 0.45, 0.45));
           ctx.save();
           ctx.globalAlpha = s.id === "end" ? fadeIn(local, 0, 0.45) : alpha;
           this["_" + s.id](local, len);
