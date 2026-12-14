@@ -208,7 +208,9 @@ section.band .tag { background: var(--fill-2); }
 table.relay-map td:first-child { width: 36%; color: var(--label-2); }
 
 /* ---------- charts ---------- */
-.chart { position: relative; }
+.chart { position: relative; background: var(--fill); border-radius: var(--radius-card); padding: 22px 24px 18px; }
+section.band .chart { background: var(--raised); }
+@media (max-width: 600px) { .chart { padding: 14px 12px 12px; } }
 .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
 .chart text { fill: var(--label); font-size: 13px; }
 .chart .axis text, .chart .sub { fill: var(--label-2); font-size: 12px; }
@@ -216,8 +218,8 @@ table.relay-map td:first-child { width: 36%; color: var(--label-2); }
 .chart .ref { stroke: var(--label-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--label); margin: 8px 0 4px; }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
-.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
-.legend i.box { height: 10px; width: 10px; border-radius: 3px; }
+.legend i { width: 16px; height: 4px; border-radius: 2px; display: inline-block; }
+.legend i.box { height: 12px; width: 12px; border-radius: 4px; }
 .tooltip {
   position: absolute; pointer-events: none; opacity: 0; transition: opacity .12s;
   background: var(--tooltip-bg); color: #ffffff; font-size: 12px; line-height: 1.45;

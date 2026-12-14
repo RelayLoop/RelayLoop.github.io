@@ -33,9 +33,10 @@
   }
 
   function barPath(x0, y, x1, h, r) {
-    // square at the baseline (x0), 4px rounded data-end (x1)
+    // rounded rectangle, all four corners
     const rr = Math.min(r, (x1 - x0) / 2, h / 2);
-    return `M${x0},${y} H${x1 - rr} Q${x1},${y} ${x1},${y + rr} V${y + h - rr} Q${x1},${y + h} ${x1 - rr},${y + h} H${x0} Z`;
+    return `M${x0 + rr},${y} H${x1 - rr} Q${x1},${y} ${x1},${y + rr} V${y + h - rr} Q${x1},${y + h} ${x1 - rr},${y + h}` +
+      ` H${x0 + rr} Q${x0},${y + h} ${x0},${y + h - rr} V${y + rr} Q${x0},${y} ${x0 + rr},${y} Z`;
   }
 
   /**
@@ -61,7 +62,7 @@
       const lab = text(svg, 0, y + 17, r.label, { "font-weight": r.ours ? 700 : 400 });
       void lab;
       if (r.sub) text(svg, 0, y + 33, r.sub, { class: "sub" });
-      el("path", { d: barPath(x(0), y + 6, x(r.x), 20, 4), fill: opt.colorFor(r) }, svg);
+      el("path", { d: barPath(x(0), y + 6, x(r.x), 20, 7), fill: opt.colorFor(r) }, svg);
       let end = x(r.x);
       if (r.lo != null) {
         const w = el("g", { style: "stroke: var(--label)", "stroke-width": 1.5 }, svg);

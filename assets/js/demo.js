@@ -120,11 +120,11 @@
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
     }
 
-    _hatch(x, y, w, h, color) {
+    _hatch(x, y, w, h, color, r = 0) {
       const ctx = this.ctx;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(x, y, w, h);
+      ctx.roundRect(x, y, w, h, r);
       ctx.clip();
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
@@ -218,9 +218,9 @@
 
     _lane(ln, x, y, w, h, sim, t) {
       const ctx = this.ctx, d = this.data, n = d.pieces.length;
-      this._round(x, y, w, h, 14, ln.key === "ours" ? "#eef5fd" : C.panel, null);
+      this._round(x, y, w, h, 22, ln.key === "ours" ? "#eef5fd" : C.panel, null);
       // left column
-      this._round(x + 22, y + 26, 14, 14, 4, ln.color);
+      this._round(x + 22, y + 26, 14, 14, 5, ln.color);
       this._text(ln.name, x + 46, y + 39, { size: 19, weight: 700 });
       this._text(ln.hw, x + 46, y + 61, { size: 14, color: C.ink2 });
       let k = -1;
@@ -313,8 +313,8 @@
         if (seg.t0 > SCHED_SPAN) return;
         ctx.save();
         if (seg.wasted && head > seg.t1) ctx.globalAlpha *= 0.32;
-        this._round(xa + 1, y, w, RH, 5, st.color);
-        if (seg.recompute) this._hatch(xa + 1, y, w, RH, "rgba(255,255,255,0.45)");
+        this._round(xa + 1, y, w, RH, Math.min(10, w / 2), st.color);
+        if (seg.recompute) this._hatch(xa + 1, y, w, RH, "rgba(255,255,255,0.45)", Math.min(10, w / 2));
         const lab = seg.kind === "p1" ? "P1" : seg.kind === "p2" ? "P2" : seg.kind === "p3" ? "P3"
           : seg.kind === "coda" ? "Coda" : seg.kind === "review" ? "Rev" : seg.kind === "prelude" ? "Pre" : "Draft";
         ctx.font = `600 12.5px ${FONT_SANS}`;
@@ -377,13 +377,13 @@
       const leg = [["Draft", "#8944ab"], ["Prelude", "#1e9e8a"], ["Core pass", "#0071e3"], ["Coda + head / review", "#ff9f0a"]];
       let lx = 760;
       for (const [name, col] of leg) {
-        this._round(lx, tallyY - 12, 12, 12, 3, col);
+        this._round(lx, tallyY - 12, 12, 12, 4, col);
         lx += 18 + this._text(name, lx + 18, tallyY - 1, { size: 13, color: C.ink2 }) + 18;
       }
-      this._round(760, tallyY + 9, 12, 12, 3, C.ours);
-      this._hatch(760, tallyY + 9, 12, 12, "rgba(255,255,255,0.6)");
+      this._round(760, tallyY + 9, 12, 12, 4, C.ours);
+      this._hatch(760, tallyY + 9, 12, 12, "rgba(255,255,255,0.6)", 4);
       this._text("rebuilt after a miss", 778, tallyY + 20, { size: 13, color: C.ink2 });
-      ctx.save(); ctx.globalAlpha *= 0.32; this._round(920, tallyY + 9, 12, 12, 3, C.ours); ctx.restore();
+      ctx.save(); ctx.globalAlpha *= 0.32; this._round(920, tallyY + 9, 12, 12, 4, C.ours); ctx.restore();
       this._text("speculative work thrown away", 938, tallyY + 20, { size: 13, color: C.ink2 });
       // captions
       const caps = [
@@ -395,7 +395,7 @@
       ];
       let cap = caps[0][1];
       for (const [ms, c] of caps) if (head >= ms) cap = c;
-      this._round(48, 600, W - 96, 64, 12, C.panel);
+      this._round(48, 600, W - 96, 64, 20, C.panel);
       this._text(cap, W / 2, 639, { size: 19, align: "center", font: FONT_SERIF });
     }
 
@@ -431,8 +431,8 @@
         this._text(r.sub, 48, y + 56, { size: 14, color: C.ink2 });
         const xb = v2x(1 + (r.x - 1) * g);
         ctx.fillStyle = "#e8e8ed";
-        this._round(X0, y + 22, v2x(1) - X0, 24, 4, "#e8e8ed");
-        this._round(X0, y + 22, Math.max(4, xb - X0), 24, 4, C.ours);
+        this._round(X0, y + 22, v2x(1) - X0, 24, 12, "#e8e8ed");
+        this._round(X0, y + 22, Math.max(24, xb - X0), 24, 12, C.ours);
         if (g > 0.98) {
           ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
           ctx.beginPath();
