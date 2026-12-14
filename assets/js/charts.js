@@ -64,7 +64,7 @@
       el("path", { d: barPath(x(0), y + 6, x(r.x), 20, 4), fill: opt.colorFor(r) }, svg);
       let end = x(r.x);
       if (r.lo != null) {
-        const w = el("g", { stroke: "#191919", "stroke-width": 1.5 }, svg);
+        const w = el("g", { style: "stroke: var(--label)", "stroke-width": 1.5 }, svg);
         el("line", { x1: x(r.lo), x2: x(r.hi), y1: y + 16, y2: y + 16 }, w);
         el("line", { x1: x(r.lo), x2: x(r.lo), y1: y + 10, y2: y + 22 }, w);
         el("line", { x1: x(r.hi), x2: x(r.hi), y1: y + 10, y2: y + 22 }, w);
@@ -109,7 +109,7 @@
     opt.show.forEach((s, k) => {
       const pts = ys[k].map((v, i) => `${x(i)},${y(v)}`).join(" ");
       el("polyline", { points: pts, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
-      ys[k].forEach((v, i) => el("circle", { cx: x(i), cy: y(v), r: 4.5, fill: s.color, stroke: "#fff", "stroke-width": 2 }, svg));
+      ys[k].forEach((v, i) => el("circle", { cx: x(i), cy: y(v), r: 4.5, fill: s.color, style: "stroke: var(--bg)", "stroke-width": 2 }, svg));
       ends.push({ y: y(ys[k][ys[k].length - 1]), name: s.name, v: ys[k][ys[k].length - 1] });
     });
     // end labels with simple collision avoidance

@@ -2,10 +2,11 @@
 // Used live on the page and recorded to video (record.html). Data: window.DEMO_DATA, window.Schedule, window.RESULTS.
 (function () {
   const W = 1280, H = 720;
-  const FONT_SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-  const FONT_SERIF = '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
+  const FONT_SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif';
+  // display face for titles and captions (was a serif; the page now uses the system face throughout)
+  const FONT_SERIF = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif';
   const C = {
-    bg: "#ffffff", panel: "#f6f7f9", hairline: "#e4e6ea", ink: "#191919", ink2: "#5f6368", ink3: "#8a8f96",
+    bg: "#ffffff", panel: "#f5f5f7", hairline: "#d2d2d7", ink: "#1d1d1f", ink2: "#6e6e73", ink3: "#6e6e73",
     ours: "#257de0", plain: "#f47230", ar: "#9aa0a6", accent: "#1b64be",
   };
   const SCENES = [
@@ -16,6 +17,7 @@
     { id: "end", t0: 55.5, t1: 59.5, label: "End" },
   ];
   const DURATION = SCENES[SCENES.length - 1].t1;
+  const MIN_TEXT = 14;         // logical px; ~10 px on screen in the 980 px card, the desktop legibility floor
   const RACE_LEAD = 0.9;      // seconds of race scene before the clocks start
   const SLOW = 0.1;           // simulated ms per real ms (10x slow motion)
   const SCHED_HITS = [true, true, false, true, true, true, true];
@@ -101,6 +103,7 @@
     // ---------------------------------------------------------------- helpers
     _text(str, x, y, { size = 16, weight = 400, color = C.ink, align = "left", font = FONT_SANS, italic = false, base = "alphabetic" } = {}) {
       const ctx = this.ctx;
+      size = Math.max(size, MIN_TEXT);
       ctx.font = `${italic ? "italic " : ""}${weight} ${size}px ${font}`;
       ctx.fillStyle = color;
       ctx.textAlign = align;

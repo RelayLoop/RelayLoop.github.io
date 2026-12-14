@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Lossless Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop moves the first core pass of a looped transformer to a second GPU, where it reviews the current block and speculates the next one while the first GPU finishes verification. Lossless, no training, up to 1.52x over single-GPU block speculative decoding.">
-  <link rel="stylesheet" href="assets/css/site.css?v=7">
+  <link rel="stylesheet" href="assets/css/site.css?v=8">
   <link rel="icon" href="assets/figures/logo.svg">
 </head>
 <body id="top">
 <!-- Name: RelayLoop. Rename everywhere with tools/rename.sh NEW_NAME. -->
 <nav class="nav" aria-label="Main navigation">
   <div class="nav-inner">
-    <a class="brand" href="#top"><img class="logo" src="assets/figures/logo.svg" alt="">RelayLoop</a>
+    <a class="brand" href="#top"><img class="logo" src="assets/figures/logo.svg?v=8" alt="">RelayLoop</a>
     <a href="#overview">Overview</a>
     <a href="#problem">Why it is hard</a>
     <a href="#method">Method</a>
@@ -74,7 +74,7 @@
   </div>
 </section>
 
-<section id="problem">
+<section class="band" id="problem">
   <h2>Why looped models resist speculation</h2>
   <p>Loop-aware speculative decoding has moved fast: more than ten methods appeared in 2026 alone. Almost all of them make the same three assumptions, and production-style looped models break each one.</p>
   <h3>Few loops, thick prelude and coda</h3>
@@ -130,7 +130,7 @@
   <p>With C concurrent requests, RelayLoop batches every request's block on both GPUs. A lockstep schedule waits until every request's guess is resolved; the asynchronous schedule verifies only the requests whose blocks are ready, and in the same batched call GPU B looks ahead for them and rebuilds the ones that missed. Two refinements help at higher concurrency: the GPUs alternate the drafting and verifying roles every step, and the final passes skip positions beyond the review's predicted first error plus two, which the review overshoots by three or more only 2.4% of the time.</p>
 </section>
 
-<section class="wide" id="demo">
+<section class="band wide" id="demo">
   <h2 style="max-width:var(--measure);margin-left:auto;margin-right:auto;">Demo</h2>
   <p style="max-width:var(--measure);margin:0 auto 16px;" class="muted">An illustrative replay rather than a screen recording. Per-block acceptance comes from a real VarLoop + DFlash-2 greedy trace on GSM8K, and timings from the measured A100 runs. The text is a greedy answer from the same model family. A recording from live GPUs will replace it.</p>
   <canvas class="demo-canvas" id="demo-live" aria-label="Interactive replay of the decoding race and schedule."></canvas>
@@ -179,7 +179,7 @@
   </ul>
 </section>
 
-<section id="references">
+<section class="band" id="references">
   <h2>References</h2>
   <ol class="refs">
     <li id="r-dflash">DFlash2 block drafter for Inkling 2 Mini; 2DSD varloop DFlash-2 drafter (minseo25/2dsd-inkling-2-mini-varloop-dflash2-drafter).</li>
@@ -198,7 +198,7 @@
   </ol>
 </section>
 
-<section id="citation">
+<section class="band" id="citation">
   <h2>BibTeX</h2>
   <pre class="bib">@misc{relayloop2026,
   title  = {RelayLoop: Relaying the Loop Across GPUs for Lossless
@@ -212,11 +212,11 @@
 
 <footer>RelayLoop · project page · 2026</footer>
 
-<script src="assets/data/demo.js?v=7"></script>
-<script src="assets/js/results.js?v=7"></script>
-<script src="assets/js/schedule.js?v=7"></script>
-<script src="assets/js/demo.js?v=7"></script>
-<script src="assets/js/charts.js?v=7"></script>
-<script src="assets/js/page.js?v=7"></script>
+<script src="assets/data/demo.js?v=8"></script>
+<script src="assets/js/results.js?v=8"></script>
+<script src="assets/js/schedule.js?v=8"></script>
+<script src="assets/js/demo.js?v=8"></script>
+<script src="assets/js/charts.js?v=8"></script>
+<script src="assets/js/page.js?v=8"></script>
 </body>
 </html>

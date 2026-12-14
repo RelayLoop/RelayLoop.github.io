@@ -11,13 +11,19 @@
    */
   function controls(demo, box) {
     const play = document.createElement("button");
+    play.className = "play";
     play.textContent = "Play";
     box.appendChild(play);
+    const seg = document.createElement("div");
+    seg.className = "segmented";
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", "Jump to scene");
+    box.appendChild(seg);
     const scenes = demo.scenes.filter((s) => s.id !== "end").map((s) => {
       const b = document.createElement("button");
       b.textContent = s.label;
       b.addEventListener("click", () => { demo.seek(s.t0 + 0.5); demo.play(); });
-      box.appendChild(b);
+      seg.appendChild(b);
       return { s, b };
     });
     const range = document.createElement("input");
@@ -33,7 +39,11 @@
     demo.onTick = (t, playing) => {
       play.textContent = playing ? "Pause" : t >= demo.duration - 0.05 ? "Replay" : "Play";
       range.value = t;
-      for (const { s, b } of scenes) b.classList.toggle("on", t >= s.t0 && t < s.t1);
+      for (const { s, b } of scenes) {
+        const on = t >= s.t0 && t < s.t1;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", String(on));
+      }
     };
     demo.onTick(demo.t, false);
   }
