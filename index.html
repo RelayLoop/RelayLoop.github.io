@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Lossless Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop moves the first core pass of a looped transformer to a second GPU, where it reviews the current block and speculates the next one while the first GPU finishes verification. Lossless, no training, up to 1.52x over single-GPU block speculative decoding.">
-  <link rel="stylesheet" href="assets/css/site.css?v=5">
+  <link rel="stylesheet" href="assets/css/site.css?v=6">
   <link rel="icon" href="assets/figures/logo.svg">
 </head>
 <body id="top">
@@ -107,7 +107,7 @@
   <h2>Method</h2>
   <figure class="bleed">
     <canvas class="demo-canvas" id="fig-schedule" aria-label="Schedule of single-GPU block SD versus RelayLoop on two GPUs over 80 milliseconds."></canvas>
-    <figcaption><b>Same 80 ms, more verified blocks.</b> Top: single-GPU block SD runs draft, prelude, three core passes and the coda serially. Bottom: GPU B reviews the current block at pass-1 depth and speculates the next one; GPU A runs passes 2–3 and the coda. Arrows are the ~23 KB handoffs; the faded bars are speculative work thrown away after a miss. Segment times are an A100 profile; they reproduce the measured 20.3 ms (block SD) and 14.4 ms (RelayLoop) per block to within a few percent.</figcaption>
+    <figcaption><b>Same 80 ms, more verified blocks.</b> Top: single-GPU block SD runs every block as a solo sprint, from a standing start: draft, prelude, three core passes and the coda, in series. Bottom: the relay. GPU B runs the first leg (it reviews the current block at pass-1 depth, then drafts the next block and runs its prelude and pass 1); GPU A runs the second leg (passes 2–3 and the coda). Arrows in the shaded exchange zones are the ~23 KB baton passes; faded bars are speculative work thrown away after a dropped baton (a miss), and hatched bars are the rebuild. Segment times are an A100 profile; they reproduce the measured 20.3 ms (block SD) and 14.4 ms (RelayLoop) per block to within a few percent.</figcaption>
   </figure>
 
   <h3><span class="num">1</span>Loop-split lookahead</h3>
@@ -212,11 +212,11 @@
 
 <footer>RelayLoop · project page · 2026</footer>
 
-<script src="assets/data/demo.js?v=5"></script>
-<script src="assets/js/results.js?v=5"></script>
-<script src="assets/js/schedule.js?v=5"></script>
-<script src="assets/js/demo.js?v=5"></script>
-<script src="assets/js/charts.js?v=5"></script>
-<script src="assets/js/page.js?v=5"></script>
+<script src="assets/data/demo.js?v=6"></script>
+<script src="assets/js/results.js?v=6"></script>
+<script src="assets/js/schedule.js?v=6"></script>
+<script src="assets/js/demo.js?v=6"></script>
+<script src="assets/js/charts.js?v=6"></script>
+<script src="assets/js/page.js?v=6"></script>
 </body>
 </html>
