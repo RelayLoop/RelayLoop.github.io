@@ -72,7 +72,7 @@
   }
 
   // ------------------------------------------------------------------ charts
-  const blue = "#257de0", gray = "#b5bac1";
+  const blue = "#0071e3", gray = "#aeaeb2";
   window.Charts.hbars(document.getElementById("chart-teaser"), R.teaser.map((r) => ({ ...r, ours: true })), {
     max: 1.8, step: 0.2, ref: 1, refLabel: "over 1-GPU block SD", colorFor: () => blue,
   });
@@ -82,13 +82,13 @@
 
   const lineSeries = [
     { name: "RelayLoop", key: "RelayLoop (fixed roles)", color: blue },
-    { name: "SSD-style", key: "SSD", color: "#00b894" },
-    { name: "2DSD", key: "2DSD", color: "#f2a600" },
+    { name: "SSD-style", key: "SSD", color: "#1e9e8a" },
+    { name: "2DSD", key: "2DSD", color: "#c93400" },
   ];
   window.Charts.relLines(document.getElementById("chart-m13"), R.m13, { ref: "DFlash2", show: lineSeries });
   document.getElementById("legend-m13").innerHTML = lineSeries
     .map((s) => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("") +
-    `<span><i style="background:repeating-linear-gradient(90deg,#5f6368 0 6px,transparent 6px 10px)"></i>DFlash2 block SD (reference)</span>`;
+    `<span><i style="background:repeating-linear-gradient(90deg,#6e6e73 0 6px,transparent 6px 10px)"></i>DFlash2 block SD (reference)</span>`;
 
   // ------------------------------------------------------------------ tables
   document.getElementById("tbl-single").innerHTML = R.singleTable.map((r) =>

@@ -7,7 +7,7 @@
   const FONT_SERIF = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif';
   const C = {
     bg: "#ffffff", panel: "#f5f5f7", hairline: "#d2d2d7", ink: "#1d1d1f", ink2: "#6e6e73", ink3: "#6e6e73",
-    ours: "#257de0", plain: "#f47230", ar: "#9aa0a6", accent: "#1b64be",
+    ours: "#0071e3", plain: "#c93400", ar: "#8e8e93", accent: "#0066cc",
   };
   const SCENES = [
     { id: "title", t0: 0, t1: 4.5, label: "Intro" },
@@ -138,21 +138,21 @@
     }
 
     _logo(x, y, s) {
-      // two rounded GPUs joined by an arc: the relay between them
-      const ctx = this.ctx;
-      this._round(x, y + s * 0.45, s * 0.36, s * 0.42, s * 0.08, C.ours);
-      this._round(x + s * 0.64, y + s * 0.45, s * 0.36, s * 0.42, s * 0.08, C.accent);
-      ctx.beginPath();
-      ctx.lineWidth = s * 0.09;
+      // the RelayLoop mark: one loop split into two arcs, one per GPU, with a gap at each handoff
+      const ctx = this.ctx, cx = x + s / 2, cy = y + s / 2, r = s * 0.3125, deg = Math.PI / 180;
+      ctx.save();
+      ctx.lineWidth = s * 0.11;
       ctx.lineCap = "round";
+      ctx.strokeStyle = C.ours;
+      ctx.beginPath(); ctx.arc(cx, cy, r, -70 * deg, 70 * deg); ctx.stroke();
       ctx.strokeStyle = C.ink;
-      ctx.arc(x + s * 0.5, y + s * 0.52, s * 0.32, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 110 * deg, 250 * deg); ctx.stroke();
+      ctx.restore();
     }
 
     // ---------------------------------------------------------------- title
     _title(t) {
-      this._logo(W / 2 - 34, 170, 68);
+      this._logo(W / 2 - 40, 168, 80);
       this._text("RelayLoop", W / 2, 320, { size: 76, weight: 700, font: FONT_SERIF, align: "center" });
       this._text("Split the loop across two GPUs to speculate ahead on looped transformers.", W / 2, 372,
         { size: 24, color: C.ink2, align: "center", font: FONT_SERIF });
@@ -218,7 +218,7 @@
 
     _lane(ln, x, y, w, h, sim, t) {
       const ctx = this.ctx, d = this.data, n = d.pieces.length;
-      this._round(x, y, w, h, 14, ln.key === "ours" ? "#f2f7fe" : C.panel, null);
+      this._round(x, y, w, h, 14, ln.key === "ours" ? "#eef5fd" : C.panel, null);
       // left column
       this._round(x + 22, y + 26, 14, 14, 4, ln.color);
       this._text(ln.name, x + 46, y + 39, { size: 19, weight: 700 });
@@ -374,16 +374,16 @@
       this._text(`${nb} blocks verified`, X0 + 260, tallyY, { size: 16, weight: 600, color: C.ink });
       this._text("RelayLoop, same 80 ms", X0 + 260, tallyY + 20, { size: 13, color: C.ink3 });
       // legend
-      const leg = [["Draft", "#6a4ce2"], ["Prelude", "#00b894"], ["Core pass", "#257de0"], ["Coda + head / review", "#f2a600"]];
+      const leg = [["Draft", "#8944ab"], ["Prelude", "#1e9e8a"], ["Core pass", "#0071e3"], ["Coda + head / review", "#ff9f0a"]];
       let lx = 760;
       for (const [name, col] of leg) {
         this._round(lx, tallyY - 12, 12, 12, 3, col);
         lx += 18 + this._text(name, lx + 18, tallyY - 1, { size: 13, color: C.ink2 }) + 18;
       }
-      this._round(760, tallyY + 9, 12, 12, 3, "#257de0");
+      this._round(760, tallyY + 9, 12, 12, 3, C.ours);
       this._hatch(760, tallyY + 9, 12, 12, "rgba(255,255,255,0.6)");
       this._text("rebuilt after a miss", 778, tallyY + 20, { size: 13, color: C.ink2 });
-      ctx.save(); ctx.globalAlpha *= 0.32; this._round(920, tallyY + 9, 12, 12, 3, "#257de0"); ctx.restore();
+      ctx.save(); ctx.globalAlpha *= 0.32; this._round(920, tallyY + 9, 12, 12, 3, C.ours); ctx.restore();
       this._text("speculative work thrown away", 938, tallyY + 20, { size: 13, color: C.ink2 });
       // captions
       const caps = [
@@ -430,8 +430,8 @@
         this._text(r.label, 48, y + 34, { size: 19, weight: 700 });
         this._text(r.sub, 48, y + 56, { size: 14, color: C.ink2 });
         const xb = v2x(1 + (r.x - 1) * g);
-        ctx.fillStyle = "#e9edf2";
-        this._round(X0, y + 22, v2x(1) - X0, 24, 4, "#dfe3e8");
+        ctx.fillStyle = "#e8e8ed";
+        this._round(X0, y + 22, v2x(1) - X0, 24, 4, "#e8e8ed");
         this._round(X0, y + 22, Math.max(4, xb - X0), 24, 4, C.ours);
         if (g > 0.98) {
           ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
@@ -454,7 +454,7 @@
 
     // ---------------------------------------------------------------- end
     _end() {
-      this._logo(W / 2 - 30, 200, 60);
+      this._logo(W / 2 - 36, 196, 72);
       this._text("RelayLoop", W / 2, 340, { size: 64, weight: 700, font: FONT_SERIF, align: "center" });
       this._text("Up to 1.52× over single-GPU block speculative decoding, lossless, no training.", W / 2, 392,
         { size: 22, color: C.ink2, align: "center", font: FONT_SERIF });

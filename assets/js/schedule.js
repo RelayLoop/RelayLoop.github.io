@@ -16,13 +16,13 @@
   };
 
   const STAGE = {
-    draft: { name: "Draft", color: "#6a4ce2", ink: "#ffffff" },
-    prelude: { name: "Prelude", color: "#00b894", ink: "#0b2a22" },
-    p1: { name: "Pass 1", color: "#257de0", ink: "#ffffff" },
-    p2: { name: "Pass 2", color: "#257de0", ink: "#ffffff" },
-    p3: { name: "Pass 3", color: "#257de0", ink: "#ffffff" },
-    coda: { name: "Coda+head", color: "#f2a600", ink: "#2b1d00" },
-    review: { name: "Review", color: "#f2a600", ink: "#2b1d00" },
+    draft: { name: "Draft", color: "#8944ab", ink: "#ffffff" },
+    prelude: { name: "Prelude", color: "#1e9e8a", ink: "#1d1d1f" },
+    p1: { name: "Pass 1", color: "#0071e3", ink: "#ffffff" },
+    p2: { name: "Pass 2", color: "#0071e3", ink: "#ffffff" },
+    p3: { name: "Pass 3", color: "#0071e3", ink: "#ffffff" },
+    coda: { name: "Coda+head", color: "#ff9f0a", ink: "#1d1d1f" },
+    review: { name: "Review", color: "#ff9f0a", ink: "#1d1d1f" },
   };
 
   /** Single-GPU block SD: every block runs draft -> prelude -> pass 1..3 -> coda serially. */

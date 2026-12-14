@@ -1,7 +1,7 @@
 /* RelayLoop project page.
-   Apple design language on the web: system type (SF on Apple devices), semantic color tokens with light, dark
-   and increased-contrast variants, whitespace and alternating bands instead of rules, one signature element
-   (the decoding race), and the brand blue kept in the content layer (RelayLoop's marks in charts and tables). */
+   Apple blog palette: black, white and Apple's greys, with Apple blue as the only accent (links, the one filled
+   button, and RelayLoop's marks in charts and tables). System type, light/dark/increased-contrast tokens,
+   whitespace and alternating grey bands instead of rules. */
 
 :root {
   color-scheme: light dark;
@@ -15,8 +15,8 @@
   --label-2: #6e6e73;           /* 5.1:1 on bg, 4.7:1 on fill */
   --separator: #d2d2d7;
   --link: #0066cc;              /* 5.6:1 on bg, 5.1:1 on fill */
-  --brand: #257de0;             /* RelayLoop in data; 4.1:1, used for marks and large text only */
-  --brand-tint: rgba(37, 125, 224, 0.08);
+  --brand: #0071e3;             /* Apple blue: RelayLoop in data and the one filled button; 4.7:1 on bg */
+  --brand-tint: rgba(0, 113, 227, 0.07);
   --nav-bg: rgba(255, 255, 255, 0.8);
   --tooltip-bg: rgba(29, 29, 31, 0.94);
   --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.08);
@@ -57,6 +57,7 @@
     --label-2: #a1a1a6;         /* 8.2:1 on bg, 6.6:1 on fill */
     --separator: #424245;
     --link: #2997ff;            /* 7.0:1 on bg, 5.6:1 on fill */
+    --brand: #2997ff;           /* 7.0:1 on bg */
     --brand-tint: rgba(41, 151, 255, 0.16);
     --nav-bg: rgba(22, 22, 23, 0.8);
     --tooltip-bg: rgba(58, 58, 60, 0.96);
@@ -123,7 +124,7 @@ header.hero { text-align: center; padding: 72px var(--gutter) 28px; }
   font-size: clamp(30px, 5.2vw, 56px); line-height: 1.07; font-weight: 600; letter-spacing: -0.02em;
   max-width: 900px; margin: 0 auto 20px;
 }
-.hero h1 .pn { color: var(--brand); }
+.hero h1 .pn { color: inherit; }
 .hero .lede {
   font-family: var(--font-display);
   max-width: 720px; margin: 0 auto 28px; font-size: 21px; line-height: 1.38; color: var(--label-2); letter-spacing: 0.002em;
@@ -140,7 +141,7 @@ header.hero { text-align: center; padding: 72px var(--gutter) 28px; }
   background: var(--fill); color: var(--label);
 }
 .btn:hover { text-decoration: none; background: var(--fill-2); }
-.btn.ghost { background: #0071e3; color: #ffffff; }              /* white on #0071e3: 4.7:1 */
+.btn.ghost { background: #0071e3; color: #ffffff; }              /* white on #0071e3: 4.7:1, both appearances */
 .btn.ghost:hover { background: #0077ed; }
 .btn[aria-disabled="true"] { color: var(--label-2); pointer-events: none; }
 .btn svg { width: 17px; height: 17px; }
