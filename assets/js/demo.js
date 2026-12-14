@@ -158,7 +158,7 @@
         { size: 24, color: C.ink2, align: "center", font: FONT_SERIF });
       const a = fadeIn(t, 1.1);
       this.ctx.globalAlpha *= a;
-      const chips = ["Lossless (greedy)", "No training", "TML-d24-varloop R=3 + DFlash2", "2 × A100"];
+      const chips = ["Greedy decoding", "No training", "TML-d24-varloop R=3 + DFlash2", "2 × A100"];
       let x = W / 2 - 330;
       for (const c of chips) {
         this.ctx.font = `500 15px ${FONT_SANS}`;
@@ -413,7 +413,7 @@
     // ---------------------------------------------------------------- results
     _results(t) {
       const ctx = this.ctx, rows = this.res.teaser;
-      this._text("Lossless speedup over single-GPU DFlash2 block SD", 48, 50, { size: 26, weight: 700, font: FONT_SERIF });
+      this._text("Speedup over single-GPU DFlash2 block SD", 48, 50, { size: 26, weight: 700, font: FONT_SERIF });
       this._text("Batch 1, greedy, 40 prompts (GSM8K, MATH-500, HumanEval, MT-Bench), 512 new tokens. Whiskers: 95% CI.",
         48, 76, { size: 14.5, color: C.ink2 });
       const X0 = 330, X1 = 1150, top = 130, rowH = 92;
@@ -456,7 +456,7 @@
     _end() {
       this._logo(W / 2 - 36, 196, 72);
       this._text("RelayLoop", W / 2, 340, { size: 64, weight: 700, font: FONT_SERIF, align: "center" });
-      this._text("Up to 1.52× over single-GPU block speculative decoding, lossless, no training.", W / 2, 392,
+      this._text("Up to 1.52× over single-GPU block speculative decoding, with no training.", W / 2, 392,
         { size: 22, color: C.ink2, align: "center", font: FONT_SERIF });
       this._text("relayloop.github.io", W / 2, 450, { size: 18, color: C.accent, align: "center" });
     }
