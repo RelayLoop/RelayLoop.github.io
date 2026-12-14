@@ -151,7 +151,7 @@
     _title(t) {
       this._logo(W / 2 - 34, 170, 68);
       this._text("RelayLoop", W / 2, 320, { size: 76, weight: 700, font: FONT_SERIF, align: "center" });
-      this._text("Split the loop across two GPUs to speculate ahead on looped transformers.", W / 2, 372,
+      this._text("A relay across two GPUs: the next block takes the baton at full speed.", W / 2, 372,
         { size: 24, color: C.ink2, align: "center", font: FONT_SERIF });
       const a = fadeIn(t, 1.1);
       this.ctx.globalAlpha *= a;

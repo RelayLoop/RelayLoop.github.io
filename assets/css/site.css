@@ -173,3 +173,7 @@ body.record #record-stage canvas { width: 1920px; height: 1080px; display: block
 figure.bleed { width: min(var(--wide), calc(100vw - 48px)); margin-left: 50%; transform: translateX(-50%); }
 figure.bleed figcaption { max-width: var(--measure); margin-left: auto; margin-right: auto; }
 .authors sup, .affil sup { font-size: 0.65em; }
+
+.hook { font-size: 22px; font-style: italic; margin: 8px 0 14px; }
+table.relay-map td:first-child { width: 36%; font-style: italic; color: var(--text-secondary); }
+table.relay-map td { vertical-align: top; }

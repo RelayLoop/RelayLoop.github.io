@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Lossless Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop moves the first core pass of a looped transformer to a second GPU, where it reviews the current block and speculates the next one while the first GPU finishes verification. Lossless, no training, up to 1.52x over single-GPU block speculative decoding.">
-  <link rel="stylesheet" href="assets/css/site.css?v=4">
+  <link rel="stylesheet" href="assets/css/site.css?v=5">
   <link rel="icon" href="assets/figures/logo.svg">
 </head>
 <body id="top">
@@ -24,7 +24,7 @@
 
 <header class="hero">
   <h1><span class="pn">RelayLoop</span>: Relaying the Loop Across GPUs for Lossless Speculative Decoding of Looped Transformers</h1>
-  <p class="lede">A looped transformer runs the same core layers several times per token. RelayLoop hands the first of those passes to a second GPU, which reviews the current block and builds the next one while the first GPU is still verifying.</p>
+  <p class="lede">A 4×100 m relay beats four solo sprints because every runner after the first takes the baton at full speed. RelayLoop runs a looped transformer the same way: a second GPU starts the next block while the first is still finishing the current one, and hands it over at speed.</p>
   <div class="authors">Linye Wei<sup>1</sup>, Yihao Liang<sup>2</sup></div>
   <div class="affil"><sup>1</sup>Peking University &nbsp;&nbsp; <sup>2</sup>Princeton University</div>
   <div class="buttons">
@@ -48,15 +48,24 @@
 </section>
 
 <section id="overview">
-  <h2>The idea in a minute</h2>
-  <p>Block speculative decoding drafts a few tokens and lets the target check them in one forward pass<sup class="ref"><a href="#r-dflash">[1]</a></sup>. In a looped transformer that pass is a long serial chain: draft, prelude, the core layers <i>R</i> times, coda, head. Every next block waits for the whole chain.</p>
-  <p>The chain has a useful property: after the first core pass, the target already has a decent idea of its own verdict. On TML-d24-varloop, a cheap readout after pass 1 predicts where verification will cut the block <i>and</i> which token comes next 78% of the time. RelayLoop puts that early guess to work on a second GPU.</p>
-  <ul class="keylist">
-    <li><b>Split the loop, not the layers.</b> GPU B runs the prelude and pass 1; GPU A runs passes 2…<i>R</i>, the coda and the head. Nothing is computed twice: pass 1 is the target's own computation.</li>
-    <li><b>Speculate the verdict with the target itself.</b> From its pass-1 review, B drafts the next block and runs its pass 1 while A is still verifying the current one.</li>
-    <li><b>Never commit a guess.</b> Speculative blocks write only to a shadow cache. A hit hands ~23 KB to A; a miss rebuilds the block. Every committed token is A's full-depth argmax.</li>
-    <li><b>Pick the split from a cost model.</b> B may take passes 1…<i>s</i>. A two-stage model built from segment timings predicts the best <i>s</i> for each loop count within ~3%.</li>
-  </ul>
+  <h2>A relay, not four solo sprints</h2>
+  <p class="hook">Why is the 4×100 m world record faster than four of Usain Bolt's best 100 m?</p>
+  <p>Bolt's 9.58 s, run four times, adds up to 38.32 s. Jamaica's relay team ran 36.84 s, and only one of its four runners was Bolt<sup class="ref"><a href="#r-relay">[13]</a></sup>. The difference is the start. A solo sprinter spends the first stretch of every race getting up to speed. In a relay only the first runner starts from the blocks: each of the others starts running before the baton arrives, takes it at full speed, and sprints only their own leg.</p>
+  <p>Speculative decoding on a looped transformer runs like four solo races. Block speculative decoding drafts a few tokens and lets the target check them in one forward pass<sup class="ref"><a href="#r-dflash">[1]</a></sup>, but in a looped model that pass is a long serial chain: draft, prelude, the core layers <i>R</i> times, coda, head. Every block starts from a standstill and waits for the previous one to cross the line.</p>
+  <p>RelayLoop turns the chain into a relay between two GPUs:</p>
+  <div class="tbl-wrap">
+  <table class="relay-map">
+    <thead><tr><th>In a 4×100 m relay</th><th>In RelayLoop</th></tr></thead>
+    <tbody>
+      <tr><td>Each runner sprints only their own leg.</td><td>GPU B runs the draft, the prelude and core pass 1; GPU A runs passes 2…<i>R</i>, the coda and the head. Each keeps caches only for its own layers, and nothing is computed twice.</td></tr>
+      <tr><td>The next runner is already moving when the baton arrives.</td><td>B builds the next block while A is still verifying the current one, so A starts its next leg with pass 1 already done.</td></tr>
+      <tr><td>The outgoing runner leaves when the incoming one passes a check mark.</td><td>B decides what to build from a cheap readout after pass 1, which predicts where verification will cut the block and which token comes next. On TML-d24-varloop it is right 78% of the time.</td></tr>
+      <tr><td>The baton changes hands inside the exchange zone.</td><td>On a hit, B hands A about 23 KB of state.</td></tr>
+      <tr><td>A dropped baton costs time, never the result.</td><td>On a miss, B rebuilds the block. Speculative work only ever writes to a shadow cache, so every committed token is still A's full-depth argmax.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>How long each leg should be is a design choice: B may take passes 1…<i>s</i>. A two-stage cost model built from segment timings picks the best <i>s</i> for each loop count to within ~3%.</p>
   <div class="stats">
     <div class="stat"><div class="v">1.40×</div><div class="l">over 1-GPU block SD, VarLoop R=3, 2×A100</div></div>
     <div class="stat"><div class="v">1.52×</div><div class="l">over 1-GPU block SD, Dory-4B, 2×H100</div></div>
@@ -185,6 +194,7 @@
     <li id="r-late">Late Entry and Wake Verification. arXiv:2611.24576.</li>
     <li id="r-2dsd">2DSD: two-dimensional (token × depth) speculative decoding, SqueezeAILab, vLLM branch on GitHub.</li>
     <li id="r-mirror">Mirror Speculative Decoding: Breaking the Serial Barrier in LLM Inference. arXiv:2510.13161.</li>
+    <li id="r-relay">World Athletics. Men's 4×100 m relay world record, 36.84 s, Jamaica (Carter, Frater, Blake, Bolt), London, 11 August 2012. Men's 100 m world record, 9.58 s, Usain Bolt, Berlin, 16 August 2009.</li>
   </ol>
 </section>
 
@@ -202,11 +212,11 @@
 
 <footer>RelayLoop · project page · 2026</footer>
 
-<script src="assets/data/demo.js?v=4"></script>
-<script src="assets/js/results.js?v=4"></script>
-<script src="assets/js/schedule.js?v=4"></script>
-<script src="assets/js/demo.js?v=4"></script>
-<script src="assets/js/charts.js?v=4"></script>
-<script src="assets/js/page.js?v=4"></script>
+<script src="assets/data/demo.js?v=5"></script>
+<script src="assets/js/results.js?v=5"></script>
+<script src="assets/js/schedule.js?v=5"></script>
+<script src="assets/js/demo.js?v=5"></script>
+<script src="assets/js/charts.js?v=5"></script>
+<script src="assets/js/page.js?v=5"></script>
 </body>
 </html>
