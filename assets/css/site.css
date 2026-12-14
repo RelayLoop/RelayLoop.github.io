@@ -172,3 +172,4 @@ body.record #record-stage canvas { width: 1920px; height: 1080px; display: block
 /* figures that need more width than the reading column */
 figure.bleed { width: min(var(--wide), calc(100vw - 48px)); margin-left: 50%; transform: translateX(-50%); }
 figure.bleed figcaption { max-width: var(--measure); margin-left: auto; margin-right: auto; }
+.authors sup, .affil sup { font-size: 0.65em; }
