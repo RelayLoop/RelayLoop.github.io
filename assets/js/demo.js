@@ -7,7 +7,6 @@
   const C = {
     bg: "#ffffff", panel: "#f6f7f9", hairline: "#e4e6ea", ink: "#191919", ink2: "#5f6368", ink3: "#8a8f96",
     ours: "#257de0", plain: "#f47230", ar: "#9aa0a6", accent: "#1b64be",
-    track: "#f3e2da", trackLine: "#ffffff", baton: "#191919",
   };
   const SCENES = [
     { id: "title", t0: 0, t1: 4.5, label: "Intro" },
@@ -152,7 +151,7 @@
     _title(t) {
       this._logo(W / 2 - 34, 170, 68);
       this._text("RelayLoop", W / 2, 320, { size: 76, weight: 700, font: FONT_SERIF, align: "center" });
-      this._text("A relay across two GPUs: the next block takes the baton at full speed.", W / 2, 372,
+      this._text("Split the loop across two GPUs to speculate ahead on looped transformers.", W / 2, 372,
         { size: 24, color: C.ink2, align: "center", font: FONT_SERIF });
       const a = fadeIn(t, 1.1);
       this.ctx.globalAlpha *= a;
@@ -236,7 +235,7 @@
         this._text("✓ done", x + 64, y + 182, { size: 13, weight: 600, color: "#fff", align: "center" });
       } else if (ln.key === "ours" && k >= 0) {
         const c = ln.commits[k];
-        const msg = c.hit ? "✓ baton passed to GPU A" : "✗ dropped baton · B rebuilt";
+        const msg = c.hit ? "✓ review hit · handed over" : "✗ review miss · B rebuilt";
         this._text(msg, x + 22, y + 182, { size: 13, color: C.ink2 });
       }
       // text
@@ -278,16 +277,15 @@
       const ctx = this.ctx, S = this.S;
       const play = clamp((t - 1.2) / (len - 4.2), 0, 1);
       const head = play * SCHED_SPAN;                   // playhead in ms
-      this._text("A relay, not a solo sprint", 48, 50, { size: 26, weight: 700, font: FONT_SERIF });
+      this._text("Split the loop, not the layers", 48, 50, { size: 26, weight: 700, font: FONT_SERIF });
       this._text("One request, R = 3 core passes. Segment times from an A100 profile (ms).", 48, 76, { size: 14.5, color: C.ink2 });
       const X0 = 250, X1 = 1230, px = (X1 - X0) / SCHED_SPAN;
       const rows = [
-        { key: "single", y: 150, label: "1 × GPU", sub: "solo sprint, every block" },
-        { key: "B", y: 330, label: "GPU B", sub: "1st leg: draft → pass 1" },
-        { key: "A", y: 420, label: "GPU A", sub: "2nd leg: pass 2 → coda" },
+        { key: "single", y: 150, label: "1 × GPU", sub: "DFlash2 block SD" },
+        { key: "B", y: 330, label: "GPU B", sub: "lookahead" },
+        { key: "A", y: 420, label: "GPU A", sub: "verify" },
       ];
       const RH = 52;
-      for (const r of rows) this._track(X0 - 6, r.y - 6, X1 - X0 + 12, RH + 10);
       // axis
       for (let ms = 0; ms <= SCHED_SPAN; ms += 10) {
         const xx = X0 + ms * px;
@@ -322,13 +320,6 @@
         }
         ctx.restore();
       };
-      // exchange zones: where B hands the next block to A (drawn under the bars)
-      for (const ev of this.splitSched.events) {
-        if (ev.ship0 > head || ev.ship1 > SCHED_SPAN) continue;
-        const xz = X0 + (ev.ship0 - 1.2) * px, wz = (ev.ship1 - ev.ship0 + 2.4) * px;
-        ctx.fillStyle = "rgba(37,125,224,0.13)";
-        ctx.fillRect(xz, rows[1].y - 6, wz, rows[2].y + RH + 4 - (rows[1].y - 6));
-      }
       for (const s of this.plainSched.segs) draw(s, rows[0].y);
       for (const s of this.splitSched.segs) draw(s, s.lane === "A" ? rows[2].y : rows[1].y);
 
@@ -348,8 +339,7 @@
           this._commitTick(X0 + ev.verdict * px, rows[2].y + RH + 6, `block ${nb}`);
           if (!ev.hit) {
             const xv = X0 + ev.verdict * px;
-            this._baton(xv - 4, rows[1].y + RH + 13, 0.65, 0.55);
-            this._text("✗ dropped baton", xv + 6, rows[1].y - 10, { size: 13, weight: 700, color: C.ink });
+            this._text("✗ miss", xv + 6, rows[1].y - 8, { size: 13, weight: 700, color: C.ink });
           }
         }
         if (ev.ship0 <= head && ev.ship1 <= SCHED_SPAN) {
@@ -367,24 +357,6 @@
           ctx.fillStyle = C.ink;
           ctx.fill();
         }
-      }
-      // standing starts on the single GPU: every block begins from zero speed
-      for (const sg of this.plainSched.segs) {
-        if (sg.kind !== "draft" || sg.t0 >= head || sg.t0 > SCHED_SPAN) continue;
-        this._startBlock(X0 + sg.t0 * px + 2, rows[0].y - 7);
-      }
-      if (head > 0) this._text("standing start", X0 + 18, rows[0].y - 12, { size: 12, color: C.ink2 });
-      const firstShip = this.splitSched.events[0];
-      if (head >= firstShip.ship0) {
-        this._text("baton pass", X0 + firstShip.ship0 * px + 10, rows[1].y - 10, { size: 13, weight: 700, color: C.accent });
-      }
-      // batons travel with whoever is running a block at the playhead
-      if (play > 0 && play < 1) {
-        const at = (segs, lane) => segs.some((sg) => sg.lane === lane && sg.t0 <= head && head < sg.t1);
-        const xh = X0 + head * px;
-        if (at(this.plainSched.segs, "single")) this._baton(xh, rows[0].y - 2, -0.25, 1);
-        if (at(this.splitSched.segs, "B")) this._baton(xh, rows[1].y - 2, -0.25, 1);
-        if (at(this.splitSched.segs, "A")) this._baton(xh, rows[2].y - 2, -0.25, 1);
       }
       // playhead
       if (play > 0 && play < 1) {
@@ -412,50 +384,16 @@
       this._text("speculative work thrown away", 938, tallyY + 20, { size: 13, color: C.ink2 });
       // captions
       const caps = [
-        [0, "One GPU runs every block as a solo sprint: draft, prelude, three core passes and the coda, from a standing start."],
-        [8.5, "RelayLoop splits each block into two legs. GPU B runs the first: draft, prelude, pass 1, and a cheap review at that depth."],
-        [13, "The next runner is already moving: from the review's guess, B builds the next block while A finishes passes 2–3."],
-        [26, "Baton pass: B hands ~23 KB of pass-1 state to A, and A starts the next block at full speed."],
-        [this.splitSched.events[2].verdict - 0.5, "Dropped baton: the review guessed wrong. B rebuilds the block from A's verdict; a guess never commits a token."],
-        [this.splitSched.events[3].ship1 + 4, "Each GPU runs only its own leg, so the relay verifies more blocks in the same 80 ms."],
+        [0, "GPU B runs the target's own prelude and pass 1, then reads a cheap review of the block at that depth."],
+        [13, "From the review's guess of the cut and next anchor, B drafts the next block and runs its pass 1, while A runs passes 2–3."],
+        [26, "Hit: B hands ~23 KB of pass-1 state to A, and A starts verifying the next block at once."],
+        [this.splitSched.events[2].verdict - 0.5, "Miss: B rebuilds the block from A's verdict. Guesses never commit tokens, so the output is unchanged."],
+        [this.splitSched.events[3].ship1 + 4, "A never redoes B's work: pass 1 is the target's own computation, not a separate drafter."],
       ];
       let cap = caps[0][1];
       for (const [ms, c] of caps) if (head >= ms) cap = c;
       this._round(48, 600, W - 96, 64, 12, C.panel);
       this._text(cap, W / 2, 639, { size: 19, align: "center", font: FONT_SERIF });
-    }
-
-    _track(x, y, w, h) {
-      // a running lane: clay surface with white lane lines
-      const ctx = this.ctx;
-      this._round(x, y, w, h, 6, C.track);
-      ctx.fillStyle = C.trackLine;
-      ctx.fillRect(x + 4, y + 2, w - 8, 1.5);
-      ctx.fillRect(x + 4, y + h - 3.5, w - 8, 1.5);
-    }
-
-    _baton(x, y, angle, alpha) {
-      const ctx = this.ctx;
-      ctx.save();
-      ctx.globalAlpha *= alpha;
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      this._round(-16, -5, 32, 10, 5, C.baton);
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.fillRect(-11, -3, 22, 1.8);
-      ctx.restore();
-    }
-
-    _startBlock(x, y) {
-      // a starting block seen from the side: a small wedge on the lane line
-      const ctx = this.ctx;
-      ctx.fillStyle = C.ink2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 9, y);
-      ctx.lineTo(x + 2, y - 8);
-      ctx.closePath();
-      ctx.fill();
     }
 
     _commitTick(x, y, label) {
