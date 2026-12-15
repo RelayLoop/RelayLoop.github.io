@@ -1,48 +1,82 @@
-// Page wiring: demo canvases with controls, charts and tables from window.RESULTS.
+// Page wiring: theme toggle, reading progress, demo controls, charts, tables, BibTeX copy, scroll reveals.
 (function () {
   const R = window.RESULTS;
   const fmt = (v, d = 2) => (v == null ? "—" : typeof v === "number" ? v.toFixed(d) : v);
 
+  const ICONS = {
+    play: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.8a.75.75 0 0 1 1.15-.63l8 5.2a.75.75 0 0 1 0 1.26l-8 5.2A.75.75 0 0 1 4.2 13.2V2.8z"/></svg>',
+    pause: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="1"/></svg>',
+    replay: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>',
+  };
+
   // ------------------------------------------------------------------ demos
-  /**
-   * Attach play/pause, scene buttons and a scrubber to a demo.
-   * @param {RelayLoopDemo} demo
-   * @param {HTMLElement} box
-   */
   function controls(demo, box) {
     const play = document.createElement("button");
     play.className = "play";
-    play.textContent = "Play";
+    play.type = "button";
     box.appendChild(play);
+
+    const scrub = document.createElement("div");
+    scrub.className = "scrubber-wrap";
+    scrub.innerHTML = `<input type="range" aria-label="Demo position" min="0" max="${demo.duration}" step="0.1">
+      <span class="demo-time" aria-hidden="true"></span>`;
+    box.appendChild(scrub);
+    const range = scrub.querySelector("input"), time = scrub.querySelector("span");
+    const clock = t => "0:" + String(Math.floor(t)).padStart(2, "0");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    reduced.addEventListener("change", () => { if (reduced.matches) demo.pause(); });
+    range.addEventListener("pointerdown", () => demo.pause());
+    range.addEventListener("input", () => {
+      if (demo.playing) demo.pause();
+      demo.seek(range.valueAsNumber);
+    });
+
     const seg = document.createElement("div");
     seg.className = "segmented";
     seg.setAttribute("role", "group");
     seg.setAttribute("aria-label", "Jump to scene");
     box.appendChild(seg);
-    const scenes = demo.scenes.filter((s) => s.id !== "end").map((s) => {
+
+    const scenes = demo.scenes.map((s) => {
       const b = document.createElement("button");
+      b.type = "button";
       b.textContent = s.label;
-      b.addEventListener("click", () => { demo.seek(s.t0 + 0.5); demo.play(); });
+      b.addEventListener("click", () => {
+        demo.seek(s.t0);
+        if (!reduced.matches) demo.play();
+      });
       seg.appendChild(b);
       return { s, b };
     });
-    const range = document.createElement("input");
-    Object.assign(range, { type: "range", min: 0, max: demo.duration, step: 0.01, value: 0 });
-    range.setAttribute("aria-label", "Scrub animation");
-    range.addEventListener("input", () => { demo.pause(); demo.seek(Number(range.value)); });
-    box.appendChild(range);
+
     play.addEventListener("click", () => {
       if (demo.playing) { demo.pause(); return; }
       if (demo.t >= demo.duration - 0.05) demo.seek(0);
       demo.play();
     });
+
+    let lastAction, lastScene, lastValue;
     demo.onTick = (t, playing) => {
-      play.textContent = playing ? "Pause" : t >= demo.duration - 0.05 ? "Replay" : "Play";
-      range.value = t;
-      for (const { s, b } of scenes) {
-        const on = t >= s.t0 && t < s.t1;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", String(on));
+      const action = playing ? "pause" : t >= demo.duration ? "replay" : "play";
+      if (action !== lastAction) {
+        play.innerHTML = `${ICONS[action]}<span>${action[0].toUpperCase() + action.slice(1)}</span>`;
+        lastAction = action;
+      }
+      const active = scenes.findLast(({ s }) => t >= s.t0);
+      if (active !== lastScene) {
+        for (const item of scenes) {
+          item.b.classList.toggle("on", item === active);
+          item.b.setAttribute("aria-pressed", String(item === active));
+        }
+        lastScene = active;
+      }
+      const value = (Math.floor(t * 10) / 10).toFixed(1);
+      if (lastValue !== value) {
+        lastValue = value;
+        range.value = value;
+        range.style.setProperty("--pct", (t / demo.duration * 100) + "%");
+        range.setAttribute("aria-valuetext", `${active.s.label}, ${value} seconds`);
+        time.textContent = clock(t) + " / " + clock(demo.duration);
       }
     };
     demo.onTick(demo.t, false);
@@ -51,51 +85,129 @@
   function makeDemo(id, ctrlId, opts = {}) {
     const canvas = document.getElementById(id);
     if (!canvas) return null;
-    const demo = new window.RelayLoopDemo(canvas, { pixelWidth: canvas.clientWidth });
-    window.addEventListener("resize", () => demo.resize(canvas.clientWidth));
+    const demo = new window.RelayLoopDemo(canvas, { walkthrough: opts.walkthrough });
+    const view = opts.walkthrough ? canvas.parentElement : canvas;
+    let width = view.clientWidth;
+    new ResizeObserver(() => {
+      if (width !== view.clientWidth) {
+        width = view.clientWidth;
+        demo.resize(width);
+      }
+    }).observe(view);
     if (ctrlId) controls(demo, document.getElementById(ctrlId));
     if (opts.seek != null) demo.seek(opts.seek);
     return demo;
   }
 
-  const hero = makeDemo("demo-hero", "demo-hero-controls");
-  const live = makeDemo("demo-live", "demo-live-controls");
-  const figure = makeDemo("fig-schedule", null, { seek: 26 + 19.5 });
-  window.RelayLoopPage = { hero, live, figure };   // handy for recording and debugging
+  const hero = makeDemo("demo-hero", "demo-hero-controls", { walkthrough: document.getElementById("walkthrough") });
+  const figure = makeDemo("fig-schedule", null, { seek: 15.5 + 19.5 });
+  const allDemos = [hero, figure].filter(Boolean);
+  window.RelayLoopPage = { hero, figure };
 
-  // autoplay the hero once it is on screen (muted canvas, no sound to worry about)
-  if (hero && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  // Autoplay the hero once visible (muted canvas, respects reduced motion)
+  if (hero && "IntersectionObserver" in window) {
     const io = new IntersectionObserver((es) => {
-      if (es[0].isIntersecting && hero.t === 0) { hero.play(); io.disconnect(); }
-    }, { threshold: 0.5 });
+      if (!es[0].isIntersecting) return;
+      io.disconnect();
+      if (hero.t === 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) hero.play();
+    }, { threshold: 0.45 });
     io.observe(document.getElementById("demo-hero"));
   }
 
+  // ------------------------------------------------------------------ theme toggle
+  const toggleBtn = document.getElementById("theme-toggle");
+  const mediaDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+
+  function isDarkNow() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === "dark") return true;
+    if (explicit === "light") return false;
+    return mediaDark ? mediaDark.matches : false;
+  }
+
+  function syncThemeUI() {
+    const dark = isDarkNow();
+    if (toggleBtn) {
+      const moon = toggleBtn.querySelector(".icon-moon");
+      const sun = toggleBtn.querySelector(".icon-sun");
+      if (moon) moon.style.display = dark ? "none" : "block";
+      if (sun) sun.style.display = dark ? "block" : "none";
+      toggleBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    }
+    allDemos.forEach((d) => d.refreshTheme());
+  }
+
+  try {
+    const saved = localStorage.getItem("relayloop-theme");
+    if (saved === "light" || saved === "dark") {
+      document.documentElement.dataset.theme = saved;
+    }
+  } catch (_) {}
+  syncThemeUI();
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", () => {
+      const next = isDarkNow() ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("relayloop-theme", next); } catch (_) {}
+      syncThemeUI();
+    });
+  }
+  if (mediaDark && mediaDark.addEventListener) {
+    mediaDark.addEventListener("change", () => {
+      if (!document.documentElement.dataset.theme) syncThemeUI();
+    });
+  }
+
   // ------------------------------------------------------------------ charts
-  const blue = "#0071e3", gray = "#aeaeb2";
-  window.Charts.hbars(document.getElementById("chart-teaser"), R.teaser.map((r) => ({ ...r, ours: true })), {
-    max: 1.8, step: 0.2, ref: 1, refLabel: "over 1-GPU block SD", colorFor: () => blue,
-  });
+  const brandFill = "var(--brand-fill)";
+  const slateBar = "var(--slate-bar)";
+
   window.Charts.hbars(document.getElementById("chart-secondgpu"), R.secondGpu, {
-    max: 1.6, step: 0.2, ref: 1, refLabel: "over 1-GPU block SD", colorFor: (r) => (r.ours ? blue : gray),
+    stacked: true,
+    showCI: false,
+    rowH: 52,
+    max: 1.6,
+    step: 0.4,
+    ref: 1,
+    refLabel: "over DFlash2 (DP=2)",
+    shortRefLabel: "DFlash2 (DP=2) = 1.00×",
+    colorFor: (r) => {
+      if (r.ours) return brandFill;
+      if (r.label.startsWith("SSD")) return "var(--teal)";
+      if (r.label.startsWith("TP=2")) return "var(--slate-light)";
+      return slateBar;
+    },
   });
 
   const lineSeries = [
-    { name: "RelayLoop", key: "RelayLoop (fixed roles)", color: blue },
-    { name: "SSD-style", key: "SSD", color: "#1e9e8a" },
-    { name: "2DSD", key: "2DSD", color: "#c93400" },
+    { name: "RelayLoop", key: "RelayLoop", color: "var(--brand)", textColor: "var(--brand-deep)" },
+    { name: "SSD", key: "SSD", color: "var(--teal)", textColor: "var(--teal-deep)" },
+    { name: "2DSD", key: "2DSD (DP=2)", color: "var(--coral)", textColor: "var(--coral-deep)" },
   ];
-  window.Charts.relLines(document.getElementById("chart-m13"), R.m13, { ref: "DFlash2", show: lineSeries });
+  window.Charts.relLines(document.getElementById("chart-m13"), R.m13, {
+    compact: true,
+    ref: "DFlash2 (DP=2)",
+    refLabel: "DP=2 1.00×",
+    yMin: 0.4,
+    yMax: 1.5,
+    yStep: 0.2,
+    xLabel: "Concurrent requests",
+    yLabel: "vs. DFlash2 (DP=2)",
+    show: lineSeries,
+  });
   document.getElementById("legend-m13").innerHTML = lineSeries
     .map((s) => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("") +
-    `<span><i style="background:repeating-linear-gradient(90deg,#6e6e73 0 6px,transparent 6px 10px)"></i>DFlash2 block SD (reference)</span>`;
+    `<span><i style="background:repeating-linear-gradient(90deg,var(--axis) 0 4px,transparent 4px 7px)"></i>DFlash2 (DP=2)</span>`;
 
   // ------------------------------------------------------------------ tables
   document.getElementById("tbl-single").innerHTML = R.singleTable.map((r) =>
     `<tr class="${r.ours ? "ours" : ""}"><td>${r.mode}</td><td class="n">${r.gpus}</td><td class="n">${fmt(r.toks, 1)}</td>` +
     `<td class="n">${fmt(r.vsSd)}</td><td class="n">${fmt(r.vsAr)}</td></tr>`).join("");
+
   document.getElementById("tbl-split").innerHTML = R.splitPoint.map((r) =>
     `<tr><td class="n">${r.R}</td><td class="n">${r.s}</td><td class="n">${fmt(r.x)}</td><td class="n">${fmt(r.s1)}</td></tr>`).join("");
+
   const keys = Object.keys(R.m13.series);
   document.getElementById("tbl-m13").innerHTML =
     `<thead><tr><th>Method</th>${R.m13.C.map((c) => `<th class="n">C = ${c}</th>`).join("")}</tr></thead><tbody>` +
@@ -107,12 +219,79 @@
     `<tr class="${r.ours ? "ours" : ""}"><td>${r.mode}</td><td class="n">${pct(r.acc)}</td><td class="n">${pct(r.passAgree)}</td>` +
     `<td class="n">${pct(r.tokAgree)}</td><td class="n">${pct(r.exact)}</td><td class="n">${pct(r.prefix)}</td></tr>`).join("");
 
-  // ------------------------------------------------------------------ nav highlight
-  const links = [...document.querySelectorAll(".nav a[href^='#']")].filter((a) => a.getAttribute("href").length > 1);
-  const io2 = new IntersectionObserver((es) => {
-    for (const e of es) if (e.isIntersecting) {
-      links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id));
+  // ------------------------------------------------------------------ copy BibTeX
+  const copyBtn = document.getElementById("copy-bib");
+  const bibCode = document.getElementById("bib-code");
+  if (copyBtn && bibCode) {
+    const origHtml = copyBtn.innerHTML;
+    let timer = null;
+    copyBtn.addEventListener("click", async () => {
+      const text = bibCode.textContent || "";
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      copyBtn.classList.add("copied");
+      copyBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.5l3.1 3.1 6.5-6.8"/></svg><span>Copied</span>';
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        copyBtn.classList.remove("copied");
+        copyBtn.innerHTML = origHtml;
+      }, 2000);
+    });
+  }
+
+  // ------------------------------------------------------------------ nav highlight & reading progress
+  const links = [...document.querySelectorAll(".nav-links a[href^='#']")];
+  const sections = links
+    .map((a) => ({ a, el: document.querySelector(a.getAttribute("href")) }))
+    .filter((item) => item.el);
+
+  const progress = document.getElementById("nav-progress");
+  let ticking = false;
+  const updateScrollUI = () => {
+    ticking = false;
+    const doc = document.documentElement;
+    if (progress) {
+      const max = doc.scrollHeight - window.innerHeight;
+      const ratio = max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
+      progress.style.transform = `scaleX(${ratio.toFixed(4)})`;
     }
-  }, { rootMargin: "-40% 0px -55% 0px" });
-  links.forEach((a) => { const t = document.querySelector(a.getAttribute("href")); if (t) io2.observe(t); });
+    let activeId = null;
+    for (const { el } of sections) {
+      if (el.getBoundingClientRect().top <= 140) activeId = el.id;
+    }
+    for (const { a, el } of sections) {
+      a.classList.toggle("active", el.id === activeId);
+    }
+  };
+  window.addEventListener("scroll", () => {
+    if (!ticking) { ticking = true; requestAnimationFrame(updateScrollUI); }
+  }, { passive: true });
+  window.addEventListener("resize", updateScrollUI, { passive: true });
+  updateScrollUI();
+
+  // ------------------------------------------------------------------ gentle Apple scroll reveals
+  const reveals = [...document.querySelectorAll(".reveal")];
+  if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const revIO = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          revIO.unobserve(entry.target);
+        }
+      }
+    }, { threshold: 0.01, rootMargin: "0px 0px 100px 0px" });
+    reveals.forEach((el) => revIO.observe(el));
+  } else {
+    reveals.forEach((el) => el.classList.add("in"));
+  }
 })();
