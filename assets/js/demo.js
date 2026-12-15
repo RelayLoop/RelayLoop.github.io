@@ -419,7 +419,22 @@
     _progress(commits, sim) {
       let k = -1;
       while (k + 1 < commits.length && commits[k + 1].t <= sim) k++;
-      return { k, done: k >= 0 ? commits[k].n : 0, finished: k === commits.length - 1, endT: commits.at(-1).t };
+      return { k, done: commits[k]?.n ?? 0, lastMs: commits[k]?.t ?? 0, finished: k === commits.length - 1 };
+    }
+
+    _throughput(s1, s2, sim, x, y, color) {
+      // Update the running average on each commit, keeping it steady between blocks.
+      const lastMs = Math.max(s1.lastMs, s2.lastMs);
+      const rate = lastMs ? Math.round((s1.done + s2.done) * 1000 / lastMs) : "—";
+      const elapsed = s1.finished && s2.finished ? lastMs : sim;
+      const width = this._text(String(rate), x, y, {
+        size: this.compact ? 40 : 60, weight: 600, font: FONT_DISPLAY, color,
+      });
+      this._text("TPS", x + width + (this.compact ? 7 : 10), y - 1,
+        { size: this.compact ? 17 : 24, weight: 600, color });
+      this._text(`${(elapsed / 1000).toFixed(3)} s elapsed`,
+        this.compact ? this.viewWidth - 18 : x, this.compact ? y - 1 : y + 30,
+        { size: this.compact ? 15 : 18, color: this.C.ink2, align: this.compact ? "right" : "left" });
     }
 
     _compactLane(ln, y, sim) {
@@ -431,19 +446,14 @@
       this._text(finished ? "✓ " + ln.ratio : "Running", w - 18, y + 30,
         { size: 16, weight: 600, color: ours ? C.oursDeep : C.text, align: "right" });
       this._text(ln.hw, 18, y + 54, { size: 15, color: C.ink2 });
+      this._throughput(streams[0], streams[1], sim, 18, y + 103, ours ? C.oursDeep : C.ink);
       streams.forEach(({ done }, i) => {
         const total = i ? this.req2Pieces.length : this.req1Pieces.length;
-        const top = y + 92 + i * 47;
+        const top = y + 136 + i * 43;
         this._text(i ? "2 · Summary" : "1 · Math", 18, top, { size: 16, weight: 500 });
-        this._text(`${done} / ${total} tokens`, w - 18, top, { size: 15, color: C.text, align: "right" });
         this._round(18, top + 10, w - 36, 8, 4, C.track);
         if (done) this._round(18, top + 10, (w - 36) * done / total, 8, 4, ln.color);
       });
-      const elapsed = finished ? Math.max(...streams.map(s => s.endT)) : sim;
-      const tokens = streams[0].done + streams[1].done;
-      this._text(`${(elapsed / 1000).toFixed(3)} s`, 18, y + 193, { size: 16, color: C.text });
-      this._text(tokens ? `${Math.round(tokens * 1000 / elapsed)} tok/s` : "—", w - 18, y + 193,
-        { size: 16, align: "right", weight: 600, color: ours ? C.oursDeep : C.text });
     }
 
     _drawStreamPane(ln, commits, racePos, paneX, paneY, paneW, paneH, title, task, tag, sim, t) {
@@ -521,20 +531,10 @@
 
       const done = s1.done + s2.done;
       const finished = s1.finished && s2.finished;
-      const finishMs = Math.max(s1.endT, s2.endT);
-      const clockMs = finished ? finishMs : sim;
+      this._throughput(s1, s2, sim, x + 22, y + 139, isOurs ? C.oursDeep : C.ink);
 
-      const countWidth = this._text(`${done} / ${nTot}`, x + 22, y + 129, {
-        size: 40, weight: 600, font: FONT_DISPLAY, color: isOurs ? C.oursDeep : C.ink,
-      });
-      this._text("tokens", x + 32 + countWidth, y + 128, { size: 20, color: C.ink2 });
-      const rate = done > 0 ? (done / (clockMs / 1000)) : 0;
-      this._text(`${(clockMs / 1000).toFixed(3)} s  ·  ${rate ? `${Math.round(rate)} tok/s` : "—"}`, x + 22, y + 162, {
-        size: 18, color: C.ink2,
-      });
-
-      this._round(x + 22, y + 185, 254, 9, 4.5, C.track);
-      if (done) this._round(x + 22, y + 185, 254 * done / nTot, 9, 4.5, ln.color);
+      this._round(x + 22, y + 192, 254, 9, 4.5, C.track);
+      if (done) this._round(x + 22, y + 192, 254 * done / nTot, 9, 4.5, ln.color);
       if (finished) {
         this._text(`✓ Both done · ${ln.ratio}`, x + 22, y + 244,
           { size: 19, weight: 600, color: isOurs ? C.oursDeep : C.text });
