@@ -9,6 +9,29 @@
     replay: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>',
   };
 
+  // Apple-style sliding pill indicator for .segmented controls.
+  function attachSegThumb(seg) {
+    if (!seg) return () => {};
+    const thumb = document.createElement("span");
+    thumb.className = "seg-thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    seg.prepend(thumb);
+    seg.classList.add("has-thumb");
+    const sync = () => {
+      const on = seg.querySelector("button.on");
+      if (!on) return;
+      thumb.style.width = on.offsetWidth + "px";
+      thumb.style.transform = `translateX(${on.offsetLeft - 3}px)`;
+    };
+    requestAnimationFrame(() => {
+      sync();
+      requestAnimationFrame(() => seg.classList.add("ready"));
+    });
+    if ("ResizeObserver" in window) new ResizeObserver(sync).observe(seg);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(sync);
+    return sync;
+  }
+
   // ------------------------------------------------------------------ demos
   function controls(demo, box) {
     const play = document.createElement("button");
@@ -54,6 +77,8 @@
       seg.appendChild(b);
       return { s, b };
     });
+    const syncSeg = attachSegThumb(seg);
+    const heroCaptions = [...document.querySelectorAll("#hero-caption p")];
 
     play.addEventListener("click", () => {
       if (demo.playing) { demo.pause(); return; }
@@ -68,12 +93,15 @@
         play.innerHTML = `${ICONS[action]}<span>${action[0].toUpperCase() + action.slice(1)}</span>`;
         lastAction = action;
       }
-      const active = scenes.findLast(({ s }) => t >= s.t0);
+      const activeIdx = scenes.findLastIndex(({ s }) => t >= s.t0);
+      const active = scenes[Math.max(0, activeIdx)];
       if (active !== lastScene) {
         for (const item of scenes) {
           item.b.classList.toggle("on", item === active);
           item.b.setAttribute("aria-pressed", String(item === active));
         }
+        heroCaptions.forEach((p, idx) => { p.inert = idx !== activeIdx; });
+        syncSeg();
         lastScene = active;
       }
       const value = (Math.floor(t * 10) / 10).toFixed(1);
@@ -109,14 +137,17 @@
   const figure = makeDemo("fig-schedule", null, { figure: true });
   figure.seek(figure.duration);
   const panel = document.querySelector(".schedule-panel");
-  const windows = [...panel.querySelectorAll("button")];
+  const schedSeg = panel.querySelector(".segmented");
+  const windows = [...schedSeg.querySelectorAll("button")];
   const notes = panel.querySelectorAll(".schedule-notes p");
+  const syncSchedSeg = attachSegThumb(schedSeg);
   windows.forEach((button, index) => button.addEventListener("click", () => {
     windows.forEach((item, i) => {
       item.classList.toggle("on", index === i);
       item.setAttribute("aria-pressed", String(index === i));
       notes[i].inert = index !== i;
     });
+    syncSchedSeg();
     figure.focusSchedule(+button.dataset.start, +button.dataset.end);
   }));
   const stages = [

@@ -121,7 +121,7 @@
   }
 
   // Batch-2 (C = 2 concurrent requests) A100 segment profile calibrated to M13 equal-weight 6-benchmark means:
-  //   DFlash2 (DP=2): 374.7 tok/s -> 20.35 ms/block per GPU (GPU 0 serves Req 1, GPU 1 serves Req 2 -> 2 blocks / 20.35 ms)
+  //   DFlash2 (DP=2): 374.7 tok/s -> 20.35 ms/block per GPU (GPU A serves Req 1, GPU B serves Req 2 -> 2 blocks / 20.35 ms)
   //   SSD (C=2, B=2): 344.4 tok/s -> ~21.85 ms hit (+2.25 ms miss redraft) per 2-block step
   //   RelayLoop (C=2, B=2): 432.5 tok/s -> 14.85 ms hit on GPU A (+0.55 ms ship; 12.60 ms lookahead on GPU B; +9.45 ms miss)
   const SEG_B2 = {
@@ -135,7 +135,7 @@
     ssdShip: 0.35,
   };
 
-  /** DFlash2 (DP=2) at C = 2: GPU 0 serves Req 1 (B=1) and GPU 1 serves Req 2 (B=1) in parallel. */
+  /** DFlash2 (DP=2) at C = 2: GPU A serves Req 1 (B=1) and GPU B serves Req 2 (B=1) in parallel. */
   function plainScheduleC2(nBlocksPerGpu) {
     const segs = [], events = [];
     let t = 0;

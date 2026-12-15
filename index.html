@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), RelayLoop achieves 1.15x-1.07x higher throughput at 2-8 concurrent requests when both DP=2 GPUs are fully busy, and 1.40x-1.52x single-request speedup—lossless and training-free.">
-  <link rel="stylesheet" href="assets/css/site.css?v=40">
+  <link rel="stylesheet" href="assets/css/site.css?v=46">
   <link rel="icon" href="assets/figures/logo.svg?v=37">
 </head>
 <body id="top">
@@ -31,9 +31,8 @@
 
 <div class="hero-shell">
   <header class="hero">
-    <div class="hero-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>Looped Transformer Speculative Decoding</div>
     <h1><span class="pn">RelayLoop</span>: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</h1>
-    <p class="lede">Given two GPUs, the fair baseline for serving a looped transformer with block speculative decoding is two independent data-parallel replicas (DFlash2 DP=2). On a single request, DP=2 leaves one GPU idle (1.00×) and tensor parallelism (TP=2) fails to speed up decoding (0.95–1.03×); once two or more requests arrive and both DP=2 replicas are busy, offloading drafting to a second GPU (Speculative Speculative Decoding, SSD) drops below DP=2 (0.92×–0.81×). RelayLoop splits the model's recurrent loop into a two-GPU relay so both GPUs share every request—beating DFlash2 (DP=2) by 1.15×, 1.12×, and 1.07× at 2, 4, and 8 concurrent requests when both DP=2 GPUs are fully utilized, and by 1.40× on a single request (up to 1.52× on Dory-4B).</p>
+    <p class="lede">RelayLoop splits a looped transformer's recurrent loop across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), it delivers 1.15×–1.07× higher throughput at 2–8 concurrent requests and 1.40×–1.52× single-request speedup—lossless and training-free.</p>
     <div class="authors">Linye Wei<sup>1</sup>, Yihao Liang<sup>2</sup></div>
     <div class="affil"><sup>1</sup>Peking University &nbsp;·&nbsp; <sup>2</sup>Princeton University</div>
     <div class="buttons">
@@ -51,7 +50,10 @@
       </div>
       <div class="demo-controls" id="demo-hero-controls"></div>
     </div>
-    <p class="stage-caption"><b>Two requests on two A100s.</b> DFlash2 (DP=2) runs one request per GPU. RelayLoop splits each request across both GPUs, reaching 433 tokens/s versus 375 tokens/s. This replay uses VarLoop + DFlash2 acceptance traces from GSM8K and MT-Bench, with timing calibrated to measured throughput at two concurrent requests.</p>
+    <div class="stage-caption" id="hero-caption" aria-live="polite">
+      <p><b>Two requests on two A100s.</b> DFlash2 (DP=2) runs one request per GPU (GPU A and GPU B). RelayLoop relays both requests across both GPUs; live TPS tracks per-block acceptance and finishes at 433 vs. 375 tok/s (1.15×), calibrated to measured 2-request throughput on GSM8K and MT-Bench traces.</p>
+      <p inert><b>Three-step relay between GPU B and GPU A.</b> GPU B uses a loop-1 early exit to draft and pre-run loop 1 of the next batch in parallel; on a match it hands off hidden states at loop 2, and on a miss it rebuilds from GPU A’s verified result with zero accuracy loss.</p>
+    </div>
   </div>
 </div>
 
@@ -75,7 +77,7 @@
         <div class="chart" id="chart-m13"></div>
       </div>
     </div>
-    <figcaption><b>Under an equal 2-GPU hardware budget against DFlash2 (DP=2), RelayLoop wins across 1–8 concurrent requests with no training and no accuracy loss.</b> (a) On a single request, DP=2 leaves GPU 1 idle (1.00×) and TP=2 measures 0.95–1.03×, while RelayLoop reaches 1.40× on VarLoop R=3 (2×A100), 1.38× on 2×H100, 1.47× at R=5 (2×A100), and 1.51–1.52× on NVIDIA Dory1.0-4B (R=4, 2×A100 / 2×H100). (b) Across six complete benchmarks (GSM8K, MATH-500, AIME25, HumanEval, MBPP, MT-Bench), SSD drops below DP=2 as soon as both DP=2 replicas are active (0.92× at C=2, 0.81× at C=8), whereas RelayLoop outperforms DFlash2 (DP=2) at C=1 (1.40×), C=2 (1.15×), C=4 (1.12×), and C=8 (1.07×) before DP=2 overtakes at C=16.</figcaption>
+    <figcaption><b>Under an equal 2-GPU hardware budget against DFlash2 (DP=2), RelayLoop wins across 1–8 concurrent requests with no training and no accuracy loss.</b> (a) On a single request, DP=2 leaves GPU B idle (1.00×) and TP=2 measures 0.95–1.03×, while RelayLoop reaches 1.40× on VarLoop R=3 (2×A100), 1.38× on 2×H100, 1.47× at R=5 (2×A100), and 1.51–1.52× on NVIDIA Dory1.0-4B (R=4, 2×A100 / 2×H100). (b) Across six complete benchmarks (GSM8K, MATH-500, AIME25, HumanEval, MBPP, MT-Bench), SSD drops below DP=2 as soon as both DP=2 replicas are active (0.92× at C=2, 0.81× at C=8), whereas RelayLoop outperforms DFlash2 (DP=2) at C=1 (1.40×), C=2 (1.15×), C=4 (1.12×), and C=8 (1.07×) before DP=2 overtakes at C=16.</figcaption>
   </figure>
 </section>
 
@@ -163,15 +165,15 @@
         <strong>Two requests on two A100s</strong>
         <div class="segmented" role="group" aria-label="Timeline detail">
           <button type="button" class="on" aria-pressed="true" data-start="0" data-end="90">Full 90 ms</button>
-          <button type="button" aria-pressed="false" data-start="0" data-end="30">Handoff</button>
+          <button type="button" aria-pressed="false" data-start="0" data-end="32">Handoff</button>
           <button type="button" aria-pressed="false" data-start="30" data-end="60">Miss &amp; rebuild</button>
         </div>
       </div>
       <div class="schedule-key"></div>
       <canvas class="demo-canvas" id="fig-schedule" aria-label="GPU schedules for DFlash2 (DP=2), SSD and RelayLoop. Down arrows mark handoffs. Up arrows return the verified result after a miss."></canvas>
       <div class="schedule-notes" aria-live="polite">
-        <p><span><b>↓ Handoff</b> GPU B passes work to GPU A.</span> <span><b>↑ Miss</b> GPU A returns the verified result to GPU B.</span></p>
-        <p inert><b>At 15.4 ms,</b> GPU A starts batch 2 at loop 2. With SSD, GPU A still has to run all three loops.</p>
+        <p><span><b class="handoff">↓ Handoff</b> GPU B passes work to GPU A.</span> <span><b class="miss">↑ Miss</b> GPU A returns the verified result to GPU B.</span></p>
+        <p inert><b>At 15.4 ms,</b> GPU A starts batch 2 at loop 2 and finishes 4 blocks by 30.2 ms. With SSD, GPU A still runs all three loops.</p>
         <p inert><b>At 45.65 ms,</b> GPU A flags a miss. GPU B rebuilds batch 4 in 9.45 ms and hands it back at 55.65 ms.</p>
       </div>
     </div>
@@ -286,8 +288,7 @@
       </button>
     </div>
     <pre class="bib" id="bib-code">@misc{relayloop2026,
-  title  = {RelayLoop: Relaying the Loop Across GPUs for
-            Speculative Decoding of Looped Transformers},
+  title  = {RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers},
   author = {Wei, Linye and Liang, Yihao},
   year   = {2026},
   note   = {Project page}
@@ -310,10 +311,10 @@
 
 <script src="assets/data/demo.js?v=37"></script>
 <script src="assets/js/results.js?v=37"></script>
-<script src="assets/js/schedule.js?v=37"></script>
-<script src="assets/js/demo.js?v=41"></script>
-<script src="assets/js/walkthrough.js?v=40"></script>
+<script src="assets/js/schedule.js?v=42"></script>
+<script src="assets/js/demo.js?v=44"></script>
+<script src="assets/js/walkthrough.js?v=42"></script>
 <script src="assets/js/charts.js?v=37"></script>
-<script src="assets/js/page.js?v=39"></script>
+<script src="assets/js/page.js?v=42"></script>
 </body>
 </html>

@@ -86,7 +86,7 @@
     { id: "schedule", t0: 15.5, t1: 38, label: "How it works" },
   ];
   const DURATION = SCENES[SCENES.length - 1].t1;
-  const MIN_TEXT = 14;
+  const MIN_TEXT = 10;
   const RACE_LEAD = 0.8;
   const SLOW = 1 / 16;          // 16× slow motion for the two concurrent requests
   const SCHED_HITS = [true, true, false, true, true, true, true];
@@ -95,6 +95,23 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const ease = (x) => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
   const fadeIn = (t, t0, d = 0.5) => ease((t - t0) / d);
+
+  // Exact Apple HIG deceleration curve: cubic-bezier(0.22, 1, 0.36, 1)
+  function easeApple(x) {
+    const t = clamp(x, 0, 1);
+    if (t === 0 || t === 1) return t;
+    // Newton-Raphson solve for parametric u given x = Bx(u), P1x=0.22, P2x=0.36
+    let u = t;
+    for (let i = 0; i < 6; i++) {
+      const m = 1 - u;
+      const bx = 3 * m * m * u * 0.22 + 3 * m * u * u * 0.36 + u * u * u;
+      const dx = 3 * m * m * 0.22 + 6 * m * u * (0.36 - 0.22) + 3 * u * u * (1 - 0.36);
+      if (Math.abs(dx) < 1e-6) break;
+      u = clamp(u - (bx - t) / dx, 0, 1);
+    }
+    const m = 1 - u;
+    return 3 * m * m * u * 1.0 + 3 * m * u * u * 1.0 + u * u * u;
+  }
 
   class Demo {
     constructor(canvas, opts = {}) {
@@ -112,7 +129,7 @@
       this._prepareSchedule();
       this.figure = opts.figure;
       this.windowMs = [0, SCHED_SPAN];
-      this.zoomSpeed = [0, 0];
+      this.zoomAnim = null;
       if (opts.walkthrough) {
         this.walkthrough = opts.walkthrough;
         this.showStep = window.createWalkthrough(this, this.walkthrough);
@@ -135,11 +152,10 @@
       const w = Math.round(pixelWidth * dpr);
       this.canvas.width = w;
       this.compact = !!this.walkthrough && pixelWidth < 700;
-      // Keep labels legible on phones and use a finer scale on wide timelines.
-      const chartWidth = Math.max(330, pixelWidth * clamp(pixelWidth / 680, 1, 1.16));
-      this.viewWidth = this.figure ? chartWidth : this.compact ? Math.max(360, pixelWidth) : W;
+      // Render the schedule figure at 1:1 CSS pixels so typography matches HTML controls and SVG charts.
+      this.viewWidth = this.figure ? Math.max(330, pixelWidth) : this.compact ? Math.max(360, pixelWidth) : W;
       this.scale = w / this.viewWidth;
-      this.viewHeight = this.figure ? 453 : this.compact ? 555 : H;
+      this.viewHeight = this.figure ? 412 : this.compact ? 555 : H;
       this.canvas.height = Math.round(this.scale * this.viewHeight);
       this.render(this.t);
     }
@@ -328,7 +344,7 @@
       const kMax = Math.max(k1, k2);
 
       // Calibrate per-round durations directly to measured M13 2×A100 C=2 equal-weight throughput (tok/s):
-      //   DFlash2 (DP=2): 374.69 tok/s (1.00×) — GPU 0 serves Req 1, GPU 1 serves Req 2
+      //   DFlash2 (DP=2): 374.69 tok/s (1.00×) — GPU A serves Req 1, GPU B serves Req 2
       //   RelayLoop:      432.51 tok/s (1.15×) — GPU B & GPU A relay the loop across both requests
       const dp2TotalMs = (nTot / c2.dp2) * 1000;
       const oursTotalMs = (nTot / c2.ours) * 1000;
@@ -354,7 +370,7 @@
       this.lanes = [
         {
           key: "dp2", name: "DFlash2 (DP=2)", hw: "One request per GPU",
-          tags: ["GPU 0", "GPU 1"], color: this.C.ar, ratio: "1.00×",
+          tags: ["GPU A", "GPU B"], color: this.C.ar, ratio: "1.00×",
           commits1: S.commitsBlocks(r1Rounds, n1, () => dp2Ms1),
           commits2: S.commitsBlocks(r2Rounds, n2, () => dp2Ms2),
         },
@@ -425,16 +441,20 @@
     _throughput(s1, s2, sim, x, y, color) {
       // Update the running average on each commit, keeping it steady between blocks.
       const lastMs = Math.max(s1.lastMs, s2.lastMs);
-      const rate = lastMs ? Math.round((s1.done + s2.done) * 1000 / lastMs) : "—";
+      const done = s1.done + s2.done;
+      const rate = lastMs ? Math.round(done * 1000 / lastMs) : "—";
       const elapsed = s1.finished && s2.finished ? lastMs : sim;
       const width = this._text(String(rate), x, y, {
         size: this.compact ? 40 : 60, weight: 600, font: FONT_DISPLAY, color,
       });
       this._text("TPS", x + width + (this.compact ? 7 : 10), y - 1,
         { size: this.compact ? 17 : 24, weight: 600, color });
-      this._text(`${(elapsed / 1000).toFixed(3)} s elapsed`,
+      const meta = this.compact
+        ? `${done} tok · ${(elapsed / 1000).toFixed(2)}s`
+        : `${done} / ${this.totalPieces} tok · ${(elapsed / 1000).toFixed(3)} s`;
+      this._text(meta,
         this.compact ? this.viewWidth - 18 : x, this.compact ? y - 1 : y + 30,
-        { size: this.compact ? 15 : 18, color: this.C.ink2, align: this.compact ? "right" : "left" });
+        { size: this.compact ? 14 : 17, color: this.C.ink2, align: this.compact ? "right" : "left" });
     }
 
     _compactLane(ln, y, sim) {
@@ -557,68 +577,87 @@
       return { color: C.ours, ink: "#ffffff" };
     }
 
-    // Zoom both endpoints together. Retarget the current position and velocity on each click.
+    // Zoom both endpoints smoothly using the Apple HIG deceleration curve (0.42s).
     focusSchedule(start, end) {
       if (this.zoomFrame) cancelAnimationFrame(this.zoomFrame);
+      const from = [this.windowMs[0], this.windowMs[1]];
       const target = [start, end];
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      let last = performance.now();
-      const tick = now => {
-        const dt = Math.max(0, now - last) / 1000;
-        last = now;
-        const omega = 12, decay = Math.exp(-omega * dt);
-        let moving = false;
-        this.windowMs.forEach((value, i) => {
-          const delta = value - target[i];
-          const slope = this.zoomSpeed[i] + omega * delta;
-          const offset = (delta + slope * dt) * decay;
-          const velocity = (this.zoomSpeed[i] - omega * slope * dt) * decay;
-          const settled = reduced || (Math.abs(offset) < 0.015 && Math.abs(velocity) < 0.2);
-          this.windowMs[i] = target[i] + (settled ? 0 : offset);
-          this.zoomSpeed[i] = settled ? 0 : velocity;
-          if (!settled) moving = true;
-        });
+      if (reduced || (Math.abs(from[0] - target[0]) < 0.01 && Math.abs(from[1] - target[1]) < 0.01)) {
+        this.windowMs = target;
         this.render(this.t);
-        this.zoomFrame = moving ? requestAnimationFrame(tick) : null;
+        this.zoomFrame = null;
+        return;
+      }
+      const duration = 420;
+      const tStart = performance.now();
+      const tick = now => {
+        const raw = clamp((now - tStart) / duration, 0, 1);
+        const k = easeApple(raw);
+        this.windowMs[0] = from[0] + (target[0] - from[0]) * k;
+        this.windowMs[1] = from[1] + (target[1] - from[1]) * k;
+        this.render(this.t);
+        if (raw < 1) {
+          this.zoomFrame = requestAnimationFrame(tick);
+        } else {
+          this.windowMs = [target[0], target[1]];
+          this.zoomFrame = null;
+        }
       };
-      tick(last);
+      this.zoomFrame = requestAnimationFrame(tick);
     }
 
     _schedule(t, len) {
       const C = this.C, ctx = this.ctx;
       const [start, end] = this.windowMs;
       const width = this.viewWidth, narrow = width < 590;
-      const pad = narrow ? 14 : 28, x0 = pad + (narrow ? 55 : 78), x1 = width - pad;
+      const pad = narrow ? 14 : 24, x0 = pad + (narrow ? 48 : 64), x1 = width - pad;
       const px = (x1 - x0) / (end - start);
       const x = ms => x0 + (ms - start) * px;
       const head = this.figure ? end : SCHED_SPAN * clamp((t - 1.2) / (len - 4.2), 0, 1);
       const groups = [
         ["DFlash2 (DP=2)", "One request per GPU", this.plainSched, "dp0", "dp1", C.ink],
-        ["SSD", "GPU B drafts. GPU A runs all three loops.", this.ssdSched, "ssdB", "ssdA", C.ssd],
-        ["RelayLoop", "GPU B runs loop 1. GPU A finishes loops 2 and 3.", this.splitSched, "B", "A", C.oursDeep],
+        ["SSD", "GPU B drafts · GPU A runs all 3 loops (2 reqs/batch)", this.ssdSched, "ssdB", "ssdA", C.ssd],
+        ["RelayLoop", "GPU B runs loop 1 · GPU A finishes loops 2–3 (2 reqs/batch)", this.splitSched, "B", "A", C.oursDeep],
       ];
       const labels = { draft: "Draft", prelude: "Pre", review: "Exit", p1: "L1", p2: "L2", p3: "L3", coda: "Post" };
-      const rowH = 22, gap = 21;
-      const interval = px >= 15 ? 5 : px >= 5.8 ? 10 : px >= 3.4 ? 15 : 30;
-      this._text("ms", pad, 19, { color: C.ink2, weight: 500 });
-      for (let ms = 0; ms <= SCHED_SPAN; ms += interval) {
-        if (ms < start || ms > end) continue;
-        this._text(String(ms), x(ms), 19, { color: C.ink2, align: "center" });
+      const rowH = 22, gap = 18;
+
+      // Smoothly crossfade tick densities during zoom so axes never flash or pop.
+      const fineAlpha = clamp((px - 13) / 7, 0, 1);
+      const midAlpha = clamp((px - 4.8) / 2.6, 0, 1);
+      const tickAlpha = ms => {
+        if (ms % 20 === 0) return 1;
+        if (ms % 10 === 0) return midAlpha;
+        return fineAlpha;
+      };
+
+      this._text("ms", pad, 16, { size: 11.5, color: C.ink2, weight: 500 });
+      for (let ms = 0; ms <= SCHED_SPAN; ms += 5) {
+        if (ms < start - 0.01 || ms > end + 0.01) continue;
+        const a = tickAlpha(ms);
+        if (a <= 0.02) continue;
+        const tx = x(ms);
+        const align = tx < x0 + 8 ? "left" : tx > x1 - 8 ? "right" : "center";
+        ctx.save();
+        ctx.globalAlpha *= a;
+        this._text(String(ms), tx, 16, { size: 11.5, color: C.ink2, align });
+        ctx.restore();
       }
 
       groups.forEach(([name, description, schedule, upper, lower, color], i) => {
-        const top = 38 + i * 143;
-        const yB = top + 29, yA = yB + rowH + gap;
+        const top = 30 + i * 128;
+        const yB = top + 25, yA = yB + rowH + gap;
         const count = schedule.events.filter(e => e.verdict <= head).length * 2;
         const total = `${count} blocks`;
-        const labelW = this._text(name, pad, top + 14, { size: narrow ? 16 : 18, weight: 600, font: FONT_DISPLAY, color });
-        const totalW = this._text(total, x1, top + 14, { size: narrow ? 15 : 17, weight: 600, align: "right", color });
-        ctx.font = `400 14px ${FONT_SANS}`;
-        if (ctx.measureText(description).width + labelW + totalW + 50 < width - 2 * pad) {
-          this._text(description, pad + labelW + 16, top + 13, { color: C.ink2 });
+        const labelW = this._text(name, pad, top + 12, { size: narrow ? 14 : 15, weight: 600, font: FONT_DISPLAY, color });
+        const totalW = this._text(total, x1, top + 12, { size: narrow ? 13 : 13.5, weight: 600, align: "right", color });
+        ctx.font = `400 12.5px ${FONT_SANS}`;
+        if (ctx.measureText(description).width + labelW + totalW + 36 < width - 2 * pad) {
+          this._text(description, pad + labelW + 12, top + 11.5, { size: 12.5, color: C.ink2 });
         }
-        for (const [lane, y, gpu] of [[upper, yB, i ? "B" : "0"], [lower, yA, i ? "A" : "1"]]) {
-          this._text("GPU " + gpu, pad, y + 16, { weight: 500, color: C.text });
+        for (const [lane, y, gpu] of [[upper, yB, "B"], [lower, yA, "A"]]) {
+          this._text("GPU " + gpu, pad, y + rowH / 2 + 0.5, { size: 12, weight: 500, color: C.text, base: "middle" });
           this._round(x0, y, x1 - x0, rowH, 5, C.panel);
           for (const seg of schedule.segs) {
             if (seg.lane !== lane || seg.t1 <= start || seg.t0 >= head) continue;
@@ -631,20 +670,36 @@
             const faded = seg.wasted && schedule.events[seg.block - 1].verdict <= head;
             if (faded) ctx.globalAlpha *= 0.28;
             this._round(left + inset, y, w - inset * 2, rowH, r, st.color);
-            if (seg.recompute) this._hatch(left + inset, y, w - inset * 2, rowH, "rgba(255,255,255,0.48)", r);
+            if (seg.recompute) this._hatch(left + inset, y, w - inset * 2, rowH, "rgba(255,255,255,0.28)", r);
             const label = labels[seg.kind];
-            ctx.font = `600 14px ${FONT_SANS}`;
-            if (ctx.measureText(label).width + 10 <= w) {
+            ctx.font = `600 11px ${FONT_SANS}`;
+            const labelW = ctx.measureText(label).width;
+            const labelAlpha = clamp((w - labelW - 6) / 14, 0, 1);
+            if (labelAlpha > 0.03) {
               if (faded) ctx.globalAlpha /= 0.28;
-              this._text(label, left + w / 2, y + 16, { weight: 600, align: "center", color: faded ? C.text : st.ink });
+              ctx.globalAlpha *= labelAlpha;
+              if (seg.recompute && st.ink === "#ffffff") {
+                ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
+                ctx.shadowBlur = 2.5;
+                ctx.shadowOffsetY = 0.5;
+              }
+              this._text(label, left + w / 2, y + rowH / 2 + 0.5, {
+                size: 11, weight: 600, align: "center", base: "middle", color: faded ? C.text : st.ink,
+              });
             }
             ctx.restore();
           }
         }
-        for (let ms = interval; ms < SCHED_SPAN; ms += interval) {
-          if (ms > start && ms < end) this._dashedLine(x(ms), yB + rowH, x(ms), yA, C.hairline);
+        for (let ms = 5; ms < SCHED_SPAN; ms += 5) {
+          if (ms <= start || ms >= end) continue;
+          const a = tickAlpha(ms);
+          if (a <= 0.02) continue;
+          ctx.save();
+          ctx.globalAlpha *= a;
+          this._dashedLine(x(ms), yB + rowH, x(ms), yA, C.hairline);
+          ctx.restore();
         }
-        this._text(narrow ? "Blocks" : "Verified", pad, yA + rowH + 21, { color: C.ink2 });
+        this._text(narrow ? "Blocks" : "Verified", pad, yA + rowH + 17, { size: 11, color: C.ink2 });
         for (const [k, ev] of schedule.events.entries()) {
           if (ev.verdict >= start && ev.verdict <= head) {
             const vx = x(ev.verdict);
@@ -652,8 +707,13 @@
             if (ev.hit === false) {
               this._transfer(vx, yA - 3, yB + rowH + 3, C.missInk);
               const previous = schedule.events[k - 1];
-              if (!previous || (ev.verdict - previous.ship1) * px > 48) {
-                this._text("Miss", vx - 9, yA - 6, { align: "right", weight: 600, color: C.missInk });
+              const gapPx = previous ? (ev.verdict - previous.ship1) * px : 999;
+              const missAlpha = clamp((gapPx - 34) / 18, 0, 1);
+              if (missAlpha > 0.03) {
+                ctx.save();
+                ctx.globalAlpha *= missAlpha;
+                this._text("Miss", vx - 8, yA - 5, { size: 11, align: "right", weight: 600, color: C.missInk });
+                ctx.restore();
               }
             }
           }
@@ -662,45 +722,51 @@
               s.kind === (upper === "B" ? "p1" : "draft") && !s.wasted);
             const from = Math.max(x0, x(ready.t1));
             const to = x(ev.ship1);
-            const bend = yB + rowH + 7;
+            const bend = yB + rowH + 6;
             if (to - from > 8) {
               ctx.beginPath();
               ctx.moveTo(from - 2, yB + rowH + 1);
               ctx.lineTo(from - 2, bend);
               ctx.lineTo(to, bend);
-              ctx.strokeStyle = C.text;
-              ctx.lineWidth = 1.5;
+              ctx.strokeStyle = C.oursDeep;
+              ctx.lineWidth = 1.4;
               ctx.lineJoin = "round";
               ctx.stroke();
-              this._transfer(to, bend - .75, yA - 3, C.text);
+              this._transfer(to, bend - .7, yA - 3, C.oursDeep);
             } else {
-              this._transfer(to, yB + rowH + 3, yA - 3, C.text);
+              this._transfer(to, yB + rowH + 3, yA - 3, C.oursDeep);
             }
           }
           if (upper === "ssdB") {
             const draft = schedule.segs.find(s => s.lane === upper && s.speculative && s.block === k + 1);
             const from = x(Math.max(start, draft.t1)), to = x(Math.min(head, ev.verdict));
-            if (to - from > 50) this._text("Idle", (from + to) / 2, yB + 16, { align: "center", color: C.ink2 });
+            const idleAlpha = clamp((to - from - 32) / 20, 0, 1);
+            if (idleAlpha > 0.03) {
+              ctx.save();
+              ctx.globalAlpha *= idleAlpha;
+              this._text("Idle", (from + to) / 2, yB + rowH / 2 + 0.5, { size: 11, weight: 500, align: "center", base: "middle", color: C.ink2 });
+              ctx.restore();
+            }
           }
         }
         if (i < 2) {
           ctx.fillStyle = C.hairline;
-          ctx.fillRect(pad, top + 128, width - 2 * pad, 1);
+          ctx.fillRect(pad, top + 114, width - 2 * pad, 1);
         }
       });
     }
 
     _transfer(x, from, to, color) {
       const ctx = this.ctx;
-      const tail = to - Math.sign(to - from) * 5;
+      const tail = to - Math.sign(to - from) * 4.5;
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(x, from);
       ctx.lineTo(x, to);
-      ctx.moveTo(x - 4, tail);
+      ctx.moveTo(x - 3.5, tail);
       ctx.lineTo(x, to);
-      ctx.lineTo(x + 4, tail);
+      ctx.lineTo(x + 3.5, tail);
       ctx.stroke();
     }
 
@@ -709,10 +775,10 @@
       ctx.fillStyle = C.text;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x - 3.5, y + 6);
-      ctx.lineTo(x + 3.5, y + 6);
+      ctx.lineTo(x - 3, y + 5.5);
+      ctx.lineTo(x + 3, y + 5.5);
       ctx.fill();
-      this._text(label, x, y + 21, { size: 14, color: C.ink2, align: "center" });
+      this._text(label, x, y + 17, { size: 11, color: C.ink2, align: "center" });
     }
 
     // ---------------------------------------------------------------- end

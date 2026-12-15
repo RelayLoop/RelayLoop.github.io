@@ -446,27 +446,7 @@ header.hero {
   text-align: center;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 80px var(--gutter) 36px;
-}
-
-.hero-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 980px;
-  background: var(--fill);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--label-2);
-  letter-spacing: -0.004em;
-  margin-bottom: 24px;
-}
-.hero-eyebrow-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--brand-fill);
+  padding: 68px var(--gutter) 34px;
 }
 
 .hero h1 {
@@ -597,10 +577,24 @@ section.band .media-stage {
   background: var(--fill);
 }
 .stage-caption {
+  display: grid;
+  align-items: start;
   margin: 14px 0 0;
   font-size: 14px;
   line-height: 1.52;
   color: var(--label-2);
+}
+.stage-caption p {
+  margin: 0;
+  grid-area: 1 / 1;
+  color: var(--label-2);
+  transition: opacity 0.24s var(--ease-apple), visibility 0.24s;
+}
+.stage-caption p[inert] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease-out, visibility 0.12s;
 }
 .stage-caption b { color: var(--label); font-weight: 600; }
 figure .demo-canvas {
@@ -904,7 +898,17 @@ tr.ours td {
   color: var(--label);
 }
 tr.ours td.n { color: var(--brand-deep); }
-tr.ours td:first-child { box-shadow: inset 3.5px 0 0 var(--brand-fill); }
+tr.ours td:first-child { position: relative; }
+tr.ours td:first-child::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--brand-fill);
+}
 
 table.relay-map td:first-child {
   width: 36%;
@@ -1049,43 +1053,54 @@ section.band .table-toggle summary:hover { background: var(--fill-2); }
 .table-toggle[open] summary svg { transform: rotate(90deg); }
 .table-toggle .tbl-card { margin-top: 12px; }
 
-/* Guided replay. Keep GPU B and GPU A in place even when the transfer reverses. */
+/* Guided replay. Keep GPU B and GPU A in place with crisp Apple HIG transitions. */
 .demo-view, .relay-copy, .relay-frames {
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr);
 }
+.relay-copy { align-items: start; }
 .demo-view > *, .relay-copy > div, .relay-flow {
   grid-area: 1 / 1;
-  transition: opacity .75s ease-in-out, visibility .75s;
+  transition: opacity 0.26s var(--ease-apple), visibility 0.26s;
 }
-.demo-view > * { transition-duration: 1s; }
-/* Let the old text recede before new text becomes legible. No input is deferred. */
-@media (prefers-reduced-motion: no-preference) {
-  .demo-view > *, .relay-copy > div {
-    transition-timing-function: cubic-bezier(.5, 0, .5, 1), linear;
-  }
-  .demo-view > [inert] { transition-duration: .56s; }
-  .relay-copy > [inert] { transition-duration: .4s; }
-  .relay-flow :is(.relay-link, .relay-device span, strong) {
-    transition: opacity .55s ease-in-out;
-  }
-  .relay-flow[inert] :is(.relay-link, .relay-device span, strong) {
-    opacity: 0;
-    transition: opacity .3s ease-out;
-  }
+.demo-view > * {
+  transition: opacity 0.28s var(--ease-apple), visibility 0.28s;
 }
-.demo-view [inert] {
+.demo-view > [inert] {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transition: opacity 0.14s ease-out, visibility 0.14s;
+}
+.relay-copy > [inert] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease-out, visibility 0.12s;
+}
+.relay-flow[inert] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease-out, visibility 0.15s;
+}
+.relay-flow :is(.relay-link, .relay-device span, strong) {
+  transition: opacity 0.24s var(--ease-apple);
+}
+.relay-flow[inert] :is(.relay-link, .relay-device span, strong) {
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
 }
 .relay-steps button, .relay-steps button span {
-  transition: background-color .2s ease, color .2s ease;
+  transition: background-color 0.2s var(--ease-apple), color 0.2s var(--ease-apple);
 }
 .demo-view.scrubbing * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .demo-view > *, .relay-copy > div, .relay-flow { transition-duration: .12s; }
+  .demo-view > *, .relay-copy > div, .relay-flow, .stage-caption p, .schedule-notes p {
+    transition-duration: 0.1s !important;
+    transform: none !important;
+  }
 }
 .walkthrough {
   display: grid;
@@ -1340,8 +1355,9 @@ section.band .table-toggle summary:hover { background: var(--fill-2); }
 }
 .demo-controls .play svg { width: 12px; height: 12px; flex: none; }
 
-/* Apple capsule segmented control */
+/* Apple capsule segmented control with sliding pill thumb */
 .segmented {
+  position: relative;
   display: inline-flex;
   padding: 3px;
   gap: 2px;
@@ -1349,23 +1365,47 @@ section.band .table-toggle summary:hover { background: var(--fill-2); }
   background: var(--fill-2);
 }
 section.band .segmented { background: var(--fill-3); }
+.segmented .seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 980px;
+  background: var(--raised);
+  box-shadow: 0 1px 2.5px rgba(29, 29, 31, 0.12), 0 0 0 0.5px rgba(29, 29, 31, 0.04);
+  pointer-events: none;
+  z-index: 0;
+}
+.segmented.ready .seg-thumb {
+  transition: transform 0.28s var(--ease-apple), width 0.28s var(--ease-apple);
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented.ready .seg-thumb { transition: none; }
+}
 .segmented button {
+  position: relative;
+  z-index: 1;
   min-height: 28px;
   padding: 0 14px;
   border-radius: 980px;
   background: transparent;
   color: var(--label-2);
   font-weight: 500;
+  transition: color 0.2s var(--ease-apple), background-color 0.2s ease;
 }
-.segmented button:hover {
+.segmented button:hover:not(.on) {
   color: var(--label);
-  background: color-mix(in srgb, var(--raised) 55%, transparent);
+  background: color-mix(in srgb, var(--raised) 40%, transparent);
 }
 .segmented button.on {
   background: var(--raised);
   color: var(--label);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(29, 29, 31, 0.1);
+}
+.segmented.has-thumb button.on {
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Custom capsule range scrubber */
@@ -1444,43 +1484,49 @@ section.band .segmented { background: var(--fill-3); }
   border: 0;
   font: 500 .78rem/1.25 var(--font-text);
   min-height: 1.8rem;
-  padding-inline: .8rem;
+  padding-inline: .85rem;
   cursor: pointer;
   touch-action: manipulation;
 }
-.schedule-head button:active { opacity: .65; }
 .schedule-key {
-  margin-block: .63rem .4rem;
+  margin-block: .6rem .35rem;
   gap: .4rem 1rem;
-  font-size: .77rem;
-  letter-spacing: .005em;
+  font-size: .78rem;
+  letter-spacing: 0;
   color: var(--text);
 }
 .schedule-key span { display: inline-flex; align-items: center; gap: .35rem; }
 .schedule-key i { width: .82rem; height: .55rem; border-radius: .2rem; }
 .schedule-key [data-stage="Discarded"] { opacity: .28; }
 .schedule-key [data-stage="Rebuilt"] {
-  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgba(255,255,255,.48) 3px 5px);
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgba(255,255,255,.28) 3px 5px);
 }
 .schedule-panel .demo-canvas { border: none; }
 .schedule-notes {
   display: grid;
-  align-items: center;
+  align-items: start;
   padding-top: .7rem;
   border-top: 1px solid var(--grid);
-  margin: .25rem 1.5rem 0;
-  font-size: .825rem;
+  margin: .2rem 1.5rem 0;
+  font-size: .84rem;
   letter-spacing: 0;
-  line-height: 1.4;
+  line-height: 1.44;
 }
-.schedule-notes p { margin: 0; grid-area: 1 / 1; transition: opacity .32s ease-in-out, visibility .32s; }
-.schedule-notes [inert] { visibility: hidden; opacity: 0; transition-duration: .15s; }
-@media (prefers-reduced-motion: no-preference) {
-  .schedule-notes p { transition-duration: .65s; }
-  .schedule-notes [inert] { transition-duration: .32s; }
+.schedule-notes p {
+  margin: 0;
+  grid-area: 1 / 1;
+  transition: opacity 0.24s var(--ease-apple), visibility 0.24s;
+}
+.schedule-notes [inert] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-out, visibility 0.12s;
 }
 .schedule-notes p:first-child { display: flex; flex-wrap: wrap; gap: .2rem 1.5rem; }
 .schedule-notes b { color: var(--label); font-weight: 600; }
+.schedule-notes b.handoff { color: var(--brand-deep); }
+.schedule-notes b.miss { color: var(--coral-deep); }
 @media (max-width: 44rem) {
   .schedule-head, .schedule-key { margin-inline: .75rem; }
   .schedule-head .segmented { width: 100%; }
