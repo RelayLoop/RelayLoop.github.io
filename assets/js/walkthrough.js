@@ -13,10 +13,6 @@
       start: 11, label: "Recovery", title: "When a prediction misses",
       detail: "GPU A’s result for batch 3 differs from the prediction. GPU B uses the verified result to rebuild batch 4.",
     },
-    {
-      start: 17, label: "Results", title: "RelayLoop delivers 15% more tokens per second",
-      detail: "Measured throughput with two concurrent requests on two A100s, averaged across six benchmarks. Ratios are relative to DFlash2 (DP=2).",
-    },
   ];
 
   const chip = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true">
@@ -38,45 +34,60 @@
     </div>`;
   }
 
-  function results({ C, series }) {
-    const methods = ["DFlash2 (DP=2)", "RelayLoop", "SSD", "2DSD (DP=2)"];
-    const rates = methods.map(name => series[name][C.indexOf(2)]);
-    return methods.map((name, i) => `
-      <div class="relay-score" data-method="${name.split(" ")[0]}">
-        <strong>${name}</strong>
-        <div aria-hidden="true"><i style="width:${100 * rates[i] / Math.max(...rates)}%"></i></div>
-        <span>${Math.round(rates[i])} tok/s</span>
-        <b>${(rates[i] / rates[0]).toFixed(2)}×</b>
-      </div>`).join("");
-  }
-
   window.createWalkthrough = function (demo, root) {
     const scene = demo.scenes.find(s => s.id === "schedule");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    // Keep the outgoing GPU lanes intact while the next batch fades into place.
+    const states = [
+      { step: 0, status: "In parallel", transfer: "", left: "Look ahead", right: "Verify" },
+      { step: 1, status: "Match", transfer: "Batch 2", left: "Ready to send", right: "Verified" },
+      { step: 1, status: "Match", transfer: "Batch 2", left: "Look ahead", right: "Verify" },
+      { step: 2, status: "Miss", transfer: "Correct result", left: "Rebuild", right: "Verified" },
+    ];
     root.innerHTML = `
       <div class="relay-steps" role="group" aria-label="How it works">
         ${steps.map((s, i) => `<button type="button"><span>${i + 1}</span>${s.label}</button>`).join("")}
       </div>
-      <div class="relay-copy" aria-live="polite" aria-atomic="true"><h2></h2><p></p></div>
-      <div class="relay-flow">
-        ${gpu("B", ["review", "draft", "prelude", "p1"])}
-        <div class="relay-link">
-          <b></b>
-          <div class="relay-arrow" aria-hidden="true"><i></i></div>
-          <span></span>
-        </div>
-        ${gpu("A", ["p2", "p3", "coda"])}
+      <div class="relay-copy" aria-live="polite" aria-atomic="true">
+        ${steps.map(s => `<div inert><h2>${s.title}</h2><p>${s.detail}</p></div>`).join("")}
       </div>
-      <div class="relay-scores" role="group" aria-label="Measured throughput">${results(demo.res.m13)}</div>`;
+      <div class="relay-frames">
+        ${states.map(s => `<div class="relay-flow" inert>
+          ${gpu("B", ["review", "draft", "prelude", "p1"])}
+          <div class="relay-link" data-mode="${steps[s.step].label}">
+            <b>${s.status}</b>
+            <div class="relay-arrow" aria-hidden="true"><i></i></div>
+            <span>${s.transfer}</span>
+          </div>
+          ${gpu("A", ["p2", "p3", "coda"])}
+        </div>`).join("")}
+      </div>`;
 
     const buttons = [...root.querySelectorAll("button")];
-    const title = root.querySelector("h2"), detail = root.querySelector("p");
-    const flow = root.querySelector(".relay-flow"), scores = root.querySelector(".relay-scores");
-    const link = root.querySelector(".relay-link"), dot = link.querySelector("i");
-    const devices = [...root.querySelectorAll(".relay-gpu")];
-    const tracks = [...root.querySelectorAll(".relay-stage")].map(row => ({
-      row, lane: row.closest(".relay-gpu").dataset.lane, kind: row.dataset.kind, fill: row.querySelector("i"),
-    }));
+    const captions = [...root.querySelectorAll(".relay-copy > div")];
+    const { events, segs } = demo.splitSched;
+    const first = events[0], miss = events.find(e => !e.hit);
+    const frames = [...root.querySelectorAll(".relay-flow")].map((el, i) => {
+      const event = [first, first, events[1], miss][i];
+      const batch = event.block + 1;
+      const devices = el.querySelectorAll(".relay-gpu");
+      devices[0].querySelector("span").textContent = "Batch " + (batch + 1);
+      devices[1].querySelector("span").textContent = "Batch " + batch;
+      devices[0].querySelector("strong").textContent = states[i].left;
+      devices[1].querySelector("strong").textContent = states[i].right;
+      const tracks = [...el.querySelectorAll(".relay-stage")].map(row => {
+        const lane = row.closest(".relay-gpu").dataset.lane;
+        const kind = row.dataset.kind;
+        const discard = event === miss && kind === "review";
+        row.classList.toggle("discard", discard);
+        const block = lane === "B" ? event.block + 1 : event.block;
+        const rebuild = event === miss && lane === "B" && !discard;
+        const segment = segs.find(s => s.lane === lane && s.block === block &&
+          s.kind === kind && !!s.recompute === rebuild);
+        return { row, segment, fill: row.querySelector("i") };
+      });
+      return { el, tracks, dot: el.querySelector(".relay-arrow i") };
+    });
 
     buttons.forEach((button, i) => button.addEventListener("click", () => {
       const start = steps[i].start;
@@ -85,62 +96,39 @@
       demo.seek(scene.t0 + start + (demo.playing ? 0 : (end - start) * 0.7));
     }));
 
-    const { events, segs } = demo.splitSched;
-    const first = events[0], miss = events.find(e => !e.hit);
-    let previous = "";
+    let previous, palette;
     return function render(local) {
       const index = steps.findLastIndex(s => local >= s.start);
       const step = steps[index];
       const end = steps[index + 1]?.start ?? scene.t1 - scene.t0;
-      const p = motion.matches ? 0.8 : clamp((local - step.start) / (end - step.start));
-      const passed = index === 1 && p >= 0.5;
+      const p = motion.matches ? (index === 2 ? 1 : 0.8) : clamp((local - step.start) / (end - step.start));
       const recovery = index === 2;
-      const event = recovery ? miss : passed ? events[1] : first;
-      const state = index + "/" + passed + "/" + demo.C.bg;
-      if (state !== previous) {
-        previous = state;
+      const frame = frames[recovery ? 3 : index === 1 && p >= 0.5 ? 2 : index];
+      if (frame !== previous) {
+        previous = frame;
         buttons.forEach((button, i) => {
           if (i === index) button.setAttribute("aria-current", "step");
           else button.removeAttribute("aria-current");
           button.classList.toggle("complete", i < index);
+          captions[i].inert = i !== index;
         });
-        if (title.textContent !== step.title) {
-          title.textContent = step.title;
-          detail.textContent = step.detail;
-        }
-        flow.hidden = index === 3;
-        scores.hidden = index !== 3;
-        if (index === 3) return;
-
-        const batch = event.block + 1;
-        devices[0].querySelector("span").textContent = "Batch " + (batch + 1);
-        devices[1].querySelector("span").textContent = "Batch " + batch;
-        const sending = index === 1 && !passed;
-        devices[0].querySelector("strong").textContent = recovery ? "Rebuild" : sending ? "Ready to send" : "Look ahead";
-        devices[1].querySelector("strong").textContent = recovery || sending ? "Verified" : "Verify";
-        link.querySelector("b").textContent = ["In parallel", "Match", "Miss"][index];
-        link.querySelector("span").textContent = ["", "Batch 2", "Correct result"][index];
-        link.dataset.mode = step.label;
-        for (const track of tracks) {
-          const { kind, lane, row, fill } = track;
-          const discard = recovery && kind === "review";
-          row.classList.toggle("discard", discard);
-          fill.style.backgroundColor = demo._stageColor(kind).color;
-          const block = lane === "B" ? event.block + 1 : event.block;
-          const rebuild = recovery && lane === "B" && !discard;
-          track.segment = segs.find(s => s.lane === lane && s.block === block &&
-            s.kind === kind && !!s.recompute === rebuild);
+        frames.forEach(f => { f.el.inert = f !== frame; });
+      }
+      if (palette !== demo.C) {
+        palette = demo.C;
+        for (const f of frames) for (const { fill, segment } of f.tracks) {
+          fill.style.backgroundColor = demo._stageColor(segment.kind).color;
         }
       }
-      if (index === 3) return;
-
+      const { dot, tracks } = frame;
       // Stretch the short transfer so the handoff can be followed at reading speed.
       const transfer = clamp((p - 0.1) / (recovery ? 0.22 : 0.4));
+      const travel = transfer * transfer * (3 - 2 * transfer);
       const ms = index === 0 ? first.verdict * p
         : recovery ? miss.verdict + (miss.ship0 - miss.verdict) * clamp((p - 0.32) / 0.58)
         : first.ship1 + (events[1].verdict - first.ship1) * clamp((p - 0.5) * 2);
-      dot.style.opacity = motion.matches ? 0 : Math.min(1, (1 - transfer) * 8);
-      dot.style.transform = `translateX(${(recovery ? 1 - transfer : transfer) * 100}%)`;
+      dot.style.opacity = motion.matches ? 0 : Math.min(1, transfer * 8, (1 - transfer) * 8);
+      dot.style.transform = `translateX(${(recovery ? 1 - travel : travel) * 100}%)`;
       for (const { segment, row, fill } of tracks) {
         const value = clamp((ms - segment.t0) / (segment.t1 - segment.t0));
         fill.style.transform = `scaleX(${value})`;

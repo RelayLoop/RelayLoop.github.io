@@ -83,7 +83,7 @@
 
   const SCENES = [
     { id: "race", t0: 0, t1: 15.5, label: "Race" },
-    { id: "schedule", t0: 15.5, t1: 37.5, label: "How it works" },
+    { id: "schedule", t0: 15.5, t1: 32.5, label: "How it works" },
   ];
   const DURATION = SCENES[SCENES.length - 1].t1;
   const MIN_TEXT = 14;
@@ -110,6 +110,9 @@
       this._raf = null;
       this._prepareRace();
       this._prepareSchedule();
+      this.figure = opts.figure;
+      this.windowMs = [0, SCHED_SPAN];
+      this.zoomSpeed = [0, 0];
       if (opts.walkthrough) {
         this.walkthrough = opts.walkthrough;
         this.showStep = window.createWalkthrough(this, this.walkthrough);
@@ -132,9 +135,10 @@
       const w = Math.round(pixelWidth * dpr);
       this.canvas.width = w;
       this.compact = !!this.walkthrough && pixelWidth < 700;
-      this.viewWidth = this.compact ? Math.max(360, pixelWidth) : W;
+      this.viewWidth = this.figure ? Math.max(330, pixelWidth) : this.compact ? Math.max(360, pixelWidth) : W;
       this.scale = w / this.viewWidth;
-      this.canvas.height = Math.round(this.scale * (this.compact ? 456 : H));
+      this.viewHeight = this.figure ? 500 : this.compact ? 555 : H;
+      this.canvas.height = Math.round(this.scale * this.viewHeight);
       this.render(this.t);
     }
 
@@ -172,9 +176,9 @@
       this._updateLaneColors();
       if (this.walkthrough) {
         const local = t - SCENES[1].t0;
-        if (this.canvas.hidden !== (local >= 0)) {
-          this.canvas.hidden = local >= 0;
-          this.walkthrough.hidden = local < 0;
+        if (this.canvas.inert !== (local >= 0)) {
+          this.canvas.inert = local >= 0;
+          this.walkthrough.inert = local < 0;
         }
         if (local >= 0) {
           this.showStep(local);
@@ -184,7 +188,7 @@
       const ctx = this.ctx, C = this.C;
       ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
       ctx.fillStyle = C.bg;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
       for (const s of SCENES) {
         const isFirst = s === SCENES[0];
         const isLast = s === SCENES[SCENES.length - 1];
@@ -402,7 +406,7 @@
       if (this.compact) {
         this._text("Two requests on two A100s", 10, 30, { size: 22, weight: 600, font: FONT_DISPLAY });
         this._text("Greedy decoding · 16× slow motion", 10, 55, { size: 15, color: C.ink2 });
-        this.lanes.forEach((ln, i) => this._compactLane(ln, 76 + i * 191, sim));
+        this.lanes.forEach((ln, i) => this._compactLane(ln, 86 + i * 232, sim));
         return;
       }
       this._text("Two requests on two A100s", 48, 61, { size: 37, weight: 600, font: FONT_DISPLAY });
@@ -420,19 +424,24 @@
       const C = this.C, ours = ln.key === "ours", w = this.viewWidth;
       const streams = [this._progress(ln.commits1, sim), this._progress(ln.commits2, sim)];
       const finished = streams.every(s => s.finished);
-      this._round(0, y, w, 176, 18, ours ? C.oursPanel : C.panel, ours ? C.oursBorder : null);
+      this._round(0, y, w, 214, 18, ours ? C.oursPanel : C.panel, ours ? C.oursBorder : null);
       this._text(ln.name, 18, y + 31, { size: 20, weight: 600 });
       this._text(finished ? "✓ " + ln.ratio : "Running", w - 18, y + 30,
         { size: 16, weight: 600, color: ours ? C.oursDeep : C.text, align: "right" });
       this._text(ln.hw, 18, y + 54, { size: 15, color: C.ink2 });
       streams.forEach(({ done }, i) => {
         const total = i ? this.req2Pieces.length : this.req1Pieces.length;
-        const top = y + 87 + i * 47;
+        const top = y + 92 + i * 47;
         this._text(i ? "2 · Summary" : "1 · Math", 18, top, { size: 16, weight: 500 });
         this._text(`${done} / ${total} tokens`, w - 18, top, { size: 15, color: C.text, align: "right" });
         this._round(18, top + 10, w - 36, 8, 4, C.track);
         if (done) this._round(18, top + 10, (w - 36) * done / total, 8, 4, ln.color);
       });
+      const elapsed = finished ? Math.max(...streams.map(s => s.endT)) : sim;
+      const tokens = streams[0].done + streams[1].done;
+      this._text(`${(elapsed / 1000).toFixed(3)} s`, 18, y + 193, { size: 16, color: C.text });
+      this._text(tokens ? `${Math.round(tokens * 1000 / elapsed)} tok/s` : "—", w - 18, y + 193,
+        { size: 16, align: "right", weight: 600, color: ours ? C.oursDeep : C.text });
     }
 
     _drawStreamPane(ln, commits, racePos, paneX, paneY, paneW, paneH, title, task, tag, sim, t) {
@@ -546,171 +555,151 @@
       return { color: C.ours, ink: "#ffffff" };
     }
 
+    // Zoom both endpoints together. Retarget the current position and velocity on each click.
+    focusSchedule(start, end) {
+      if (this.zoomFrame) cancelAnimationFrame(this.zoomFrame);
+      const target = [start, end];
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let last = performance.now();
+      const tick = now => {
+        const dt = Math.max(0, now - last) / 1000;
+        last = now;
+        const omega = 18, decay = Math.exp(-omega * dt);
+        let moving = false;
+        this.windowMs.forEach((value, i) => {
+          const delta = value - target[i];
+          const slope = this.zoomSpeed[i] + omega * delta;
+          const offset = (delta + slope * dt) * decay;
+          const velocity = (this.zoomSpeed[i] - omega * slope * dt) * decay;
+          const settled = reduced || (Math.abs(offset) < 0.015 && Math.abs(velocity) < 0.2);
+          this.windowMs[i] = target[i] + (settled ? 0 : offset);
+          this.zoomSpeed[i] = settled ? 0 : velocity;
+          if (!settled) moving = true;
+        });
+        this.render(this.t);
+        this.zoomFrame = moving ? requestAnimationFrame(tick) : null;
+      };
+      tick(last);
+    }
+
     _schedule(t, len) {
-      const ctx = this.ctx, C = this.C;
-      const play = clamp((t - 1.2) / (len - 4.2), 0, 1);
-      const head = play * SCHED_SPAN;
-      this._text("Relay the loop across two GPUs (2 concurrent requests)", 48, 40, { size: 24, weight: 600, font: FONT_DISPLAY });
-      this._text("Same 2 × A100 node over 90 ms (R = 3 loops, M13 C=2 timings). DP=2 keeps both GPUs busy; batch-2 relaying still finishes more blocks.", 48, 63, { size: 14, color: C.ink2 });
-
-      const X0 = 250, X1 = 1230, px = (X1 - X0) / SCHED_SPAN;
-      const rows = [
-        { key: "dp0", y: 112, h: 28, label: "GPU 0", sub: "Req 1 (B=1)" },
-        { key: "dp1", y: 150, h: 28, label: "GPU 1", sub: "Req 2 (B=1)" },
-        { key: "ssdB", y: 244, h: 28, label: "GPU B", sub: "draft (B=2)" },
-        { key: "ssdA", y: 288, h: 28, label: "GPU A", sub: "pre+L1–L3+post (B=2)" },
-        { key: "B", y: 384, h: 28, label: "GPU B", sub: "exit+pre+L1 (B=2)" },
-        { key: "A", y: 428, h: 28, label: "GPU A", sub: "L2–L3+post (B=2)" },
+      const C = this.C, ctx = this.ctx;
+      const [start, end] = this.windowMs;
+      const width = this.viewWidth, narrow = width < 590;
+      const pad = narrow ? 12 : 23, x0 = pad + (narrow ? 55 : 78), x1 = width - pad;
+      const px = (x1 - x0) / (end - start);
+      const x = ms => x0 + (ms - start) * px;
+      const head = this.figure ? end : SCHED_SPAN * clamp((t - 1.2) / (len - 4.2), 0, 1);
+      const groups = [
+        ["DFlash2 (DP=2)", "One request per GPU", this.plainSched, "dp0", "dp1", C.ink],
+        ["SSD", "GPU B drafts. GPU A runs all three loops.", this.ssdSched, "ssdB", "ssdA", C.ssd],
+        ["RelayLoop", "GPU B runs loop 1. GPU A finishes loops 2 and 3.", this.splitSched, "B", "A", C.oursDeep],
       ];
-      const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
-
-      // Quiet dashed vertical gridlines (0 .. 90 ms)
-      for (let ms = 0; ms <= SCHED_SPAN; ms += 10) {
-        const xx = X0 + ms * px;
-        this._dashedLine(xx, 94, xx, 488, C.hairline, [4, 4], 1);
-        this._text(`${ms}`, xx, 88, { size: 14, color: C.ink3, align: "center" });
-      }
-      this._text("ms", X1 + 10, 88, { size: 14, color: C.ink3 });
-
-      // Group headers + separators
-      this._text("DFlash2 (DP=2 · 1.00×)", 48, 104, { size: 14, weight: 600, color: C.text });
-      ctx.fillStyle = C.hairline;
-      ctx.fillRect(48, 212, X1 - 48, 1);
-      this._text("SSD (2 GPUs · 0.92×)", 48, 230, { size: 14, weight: 600, color: C.ssd });
-      ctx.fillStyle = C.hairline;
-      ctx.fillRect(48, 350, X1 - 48, 1);
-      this._text("RelayLoop (2 GPUs · 1.15×)", 48, 368, { size: 14, weight: 600, color: C.oursDeep });
-
-      for (const r of rows) {
-        this._text(r.label, 48, r.y + 13, { size: 14.5, weight: 600, font: FONT_DISPLAY });
-        this._text(r.sub, 48, r.y + 28, { size: 14, color: C.ink2 });
+      const labels = { draft: "Draft", prelude: "Pre", review: "Exit", p1: "L1", p2: "L2", p3: "L3", coda: "Post" };
+      const rowH = 26, gap = 24;
+      const interval = px >= 15 ? 5 : px >= 5.8 ? 10 : px >= 3.4 ? 15 : 30;
+      this._text("ms", pad, 24, { color: C.ink2, weight: 500 });
+      for (let ms = 0; ms <= SCHED_SPAN; ms += interval) {
+        if (ms < start || ms > end) continue;
+        this._text(String(ms), x(ms), 24, { color: C.ink2, align: "center" });
       }
 
-      const draw = (seg, row) => {
-        if (seg.t0 >= head) return;
-        const st = this._stageColor(seg.kind);
-        const xa = X0 + seg.t0 * px, xb = X0 + Math.min(seg.t1, head) * px;
-        const w = Math.max(0, xb - xa - 1.5);
-        if (seg.t0 > SCHED_SPAN) return;
-        ctx.save();
-        if (seg.wasted && head > seg.t1) ctx.globalAlpha *= 0.28;
-        this._round(xa + 0.8, row.y, w, row.h, Math.min(7, w / 2), st.color);
-        if (seg.recompute) this._hatch(xa + 0.8, row.y, w, row.h, "rgba(255,255,255,0.42)", Math.min(7, w / 2));
-        const lab = seg.kind === "p1" ? "L1" : seg.kind === "p2" ? "L2" : seg.kind === "p3" ? "L3"
-          : seg.kind === "coda" ? "Post" : seg.kind === "review" ? "Exit" : seg.kind === "prelude" ? "Pre" : "Draft";
-        ctx.font = `600 14px ${FONT_SANS}`;
-        if (ctx.measureText(lab).width + 5 < w) {
-          this._text(lab, xa + 0.8 + w / 2, row.y + row.h / 2 + 5, { size: 14, weight: 600, color: st.ink, align: "center" });
+      groups.forEach(([name, description, schedule, upper, lower, color], i) => {
+        const top = 41 + i * 155;
+        const yB = top + 31, yA = yB + rowH + gap;
+        const count = schedule.events.filter(e => e.verdict <= head).length * 2;
+        const total = `${count} blocks`;
+        const labelW = this._text(name, pad, top + 14, { size: narrow ? 16 : 18, weight: 600, font: FONT_DISPLAY, color });
+        const totalW = this._text(total, x1, top + 14, { size: narrow ? 15 : 17, weight: 600, align: "right", color });
+        ctx.font = `400 14px ${FONT_SANS}`;
+        if (ctx.measureText(description).width + labelW + totalW + 50 < width - 2 * pad) {
+          this._text(description, pad + labelW + 18, top + 13, { color: C.text });
         }
-        ctx.restore();
-      };
-      for (const s of this.plainSched.segs) draw(s, byKey[s.lane]);
-      for (const s of this.ssdSched.segs) draw(s, byKey[s.lane]);
-      for (const s of this.splitSched.segs) draw(s, byKey[s.lane]);
-
-      const drawArrow = (xs, yTop, yBot) => {
-        ctx.strokeStyle = C.text;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(xs + 2, yTop + 2);
-        ctx.lineTo(xs + 2, yBot - 4);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(xs - 3, yBot - 8);
-        ctx.lineTo(xs + 2, yBot - 1);
-        ctx.lineTo(xs + 7, yBot - 8);
-        ctx.fillStyle = C.text;
-        ctx.fill();
-      };
-
-      // DFlash2 (DP=2) commits: 2 blocks per step (1 on GPU 0 + 1 on GPU 1)
-      let dpBlocks = 0;
-      for (const ev of this.plainSched.events) {
-        if (ev.verdict <= head && ev.verdict <= SCHED_SPAN) {
-          dpBlocks += 2;
-          this._commitTick(X0 + ev.verdict * px, byKey.dp1.y + byKey.dp1.h + 3, `${dpBlocks} blk`);
-        }
-      }
-
-      // SSD commits: 2 blocks per batched step
-      let ssdBlocks = 0;
-      for (const ev of this.ssdSched.events) {
-        if (ev.verdict <= head && ev.verdict <= SCHED_SPAN) {
-          ssdBlocks += 2;
-          this._commitTick(X0 + ev.verdict * px, byKey.ssdA.y + byKey.ssdA.h + 3, `${ssdBlocks} blk`);
-          if (!ev.hit) {
-            const xv = X0 + ev.verdict * px;
-            this._round(xv - 4, byKey.ssdB.y - 23, 62, 19, 9.5, C.missBg);
-            this._text("✗ miss", xv + 27, byKey.ssdB.y - 9, { size: 14, weight: 600, color: C.missInk, align: "center" });
+        for (const [lane, y, gpu] of [[upper, yB, i ? "B" : "0"], [lower, yA, i ? "A" : "1"]]) {
+          this._text("GPU " + gpu, pad, y + 18, { weight: 500, color: C.text });
+          this._round(x0, y, x1 - x0, rowH, 5, C.panel);
+          for (const seg of schedule.segs) {
+            if (seg.lane !== lane || seg.t1 <= start || seg.t0 >= head) continue;
+            const left = x(Math.max(start, seg.t0));
+            const w = x(Math.min(head, seg.t1)) - left;
+            const inset = Math.min(w * 0.08, 0.85);
+            const r = Math.min(5, w / 4);
+            const st = this._stageColor(seg.kind);
+            ctx.save();
+            const faded = seg.wasted && schedule.events[seg.block - 1].verdict <= head;
+            if (faded) ctx.globalAlpha *= 0.28;
+            this._round(left + inset, y, w - inset * 2, rowH, r, st.color);
+            if (seg.recompute) this._hatch(left + inset, y, w - inset * 2, rowH, "rgba(255,255,255,0.48)", r);
+            const label = labels[seg.kind];
+            ctx.font = `600 14px ${FONT_SANS}`;
+            if (ctx.measureText(label).width + 6 <= w) {
+              if (faded) ctx.globalAlpha /= 0.28;
+              this._text(label, left + w / 2, y + 18, { weight: 600, align: "center", color: faded ? C.text : st.ink });
+            }
+            ctx.restore();
           }
         }
-        if (ev.ship0 <= head && ev.ship1 <= SCHED_SPAN) {
-          drawArrow(X0 + ev.ship0 * px, byKey.ssdB.y + byKey.ssdB.h, byKey.ssdA.y);
+        for (let ms = interval; ms < SCHED_SPAN; ms += interval) {
+          if (ms > start && ms < end) this._dashedLine(x(ms), yB + rowH, x(ms), yA, C.hairline);
         }
-      }
-
-      // RelayLoop commits: 2 blocks per batched step (Req 1 + Req 2)
-      let rlBlocks = 0;
-      for (const ev of this.splitSched.events) {
-        if (ev.verdict <= head && ev.verdict <= SCHED_SPAN) {
-          rlBlocks += 2;
-          this._commitTick(X0 + ev.verdict * px, byKey.A.y + byKey.A.h + 3, `${rlBlocks} blk`);
-          if (!ev.hit) {
-            const xv = X0 + ev.verdict * px;
-            this._round(xv - 4, byKey.B.y - 23, 62, 19, 9.5, C.missBg);
-            this._text("✗ miss", xv + 27, byKey.B.y - 9, { size: 14, weight: 600, color: C.missInk, align: "center" });
+        this._text(narrow ? "Blocks" : "Verified", pad, yA + rowH + 21, { color: C.ink2 });
+        for (const [k, ev] of schedule.events.entries()) {
+          if (ev.verdict >= start && ev.verdict <= head) {
+            const vx = x(ev.verdict);
+            this._commitTick(vx, yA + rowH + 1, String((k + 1) * 2));
+            if (ev.hit === false) {
+              this._transfer(vx, yA - 3, yB + rowH + 3, C.missInk);
+              const previous = schedule.events[k - 1];
+              if (!previous || (ev.verdict - previous.ship1) * px > 48) {
+                this._text("Miss", vx - 9, yA - 7, { align: "right", weight: 600, color: C.missInk });
+              }
+            }
+          }
+          if (ev.ship1 >= start && ev.ship1 <= head) {
+            const ready = schedule.segs.find(s => s.lane === upper && s.block === k + 1 &&
+              s.kind === (upper === "B" ? "p1" : "draft") && !s.wasted);
+            const from = Math.max(x0, x(ready.t1));
+            const to = x(ev.ship1);
+            const bend = yB + rowH + 9;
+            if (to - from > 8) {
+              ctx.beginPath();
+              ctx.moveTo(from - 2, yB + rowH + 1);
+              ctx.lineTo(from - 2, bend);
+              ctx.lineTo(to, bend);
+              ctx.strokeStyle = C.text;
+              ctx.lineWidth = 1.5;
+              ctx.lineJoin = "round";
+              ctx.stroke();
+              this._transfer(to, bend - .75, yA - 3, C.text);
+            } else {
+              this._transfer(to, yB + rowH + 3, yA - 3, C.text);
+            }
+          }
+          if (upper === "ssdB") {
+            const draft = schedule.segs.find(s => s.lane === upper && s.speculative && s.block === k + 1);
+            const from = x(Math.max(start, draft.t1)), to = x(Math.min(head, ev.verdict));
+            if (to - from > 50) this._text("Idle", (from + to) / 2, yB + 18, { align: "center", color: C.ink2 });
           }
         }
-        if (ev.ship0 <= head && ev.ship1 <= SCHED_SPAN) {
-          drawArrow(X0 + ev.ship0 * px, byKey.B.y + byKey.B.h, byKey.A.y);
+        if (i < 2) {
+          ctx.fillStyle = C.hairline;
+          ctx.fillRect(pad, top + 142, width - 2 * pad, 1);
         }
-      }
+      });
+    }
 
-      if (play > 0 && play < 1) {
-        const xh = X0 + head * px;
-        ctx.fillStyle = C.ours;
-        ctx.fillRect(xh, 94, 2, 394);
-      }
-
-      const tallyY = 532;
-      this._text(`${dpBlocks} blocks verified`, 48, tallyY, { size: 15.5, weight: 600, color: C.ink2 });
-      this._text(`DFlash2 (DP=2 · ${dpBlocks / 2} + ${dpBlocks / 2})`, 48, tallyY + 19, { size: 14, color: C.ink3 });
-
-      this._text(`${ssdBlocks} blocks verified`, 284, tallyY, { size: 15.5, weight: 600, color: C.ssd });
-      this._text(`SSD (B=2 · ${ssdBlocks / 2} + ${ssdBlocks / 2}, 0.92×)`, 284, tallyY + 19, { size: 14, color: C.ink3 });
-
-      this._text(`${rlBlocks} blocks verified`, 510, tallyY, { size: 15.5, weight: 600, color: C.oursDeep });
-      this._text(`RelayLoop (B=2 · ${rlBlocks / 2} + ${rlBlocks / 2}, 1.15×)`, 510, tallyY + 19, { size: 14, color: C.ink3 });
-
-      const leg = [
-        ["Draft", C.draft],
-        ["Pre-loop", C.prelude],
-        ["Loop", C.ours],
-        ["Post-loop", C.coda],
-        ["Early exit", C.review],
-      ];
-      let lx = 758;
-      for (const [name, col] of leg) {
-        this._round(lx, tallyY - 11, 13, 10, 5, col);
-        lx += 18 + this._text(name, lx + 18, tallyY - 1, { size: 14, color: C.ink2 }) + 11;
-      }
-      this._round(758, tallyY + 9, 13, 10, 5, C.ours);
-      this._hatch(758, tallyY + 9, 13, 10, "rgba(255,255,255,0.6)", 5);
-      this._text("rebuilt after miss", 776, tallyY + 19, { size: 14, color: C.ink2 });
-      ctx.save(); ctx.globalAlpha *= 0.28; this._round(924, tallyY + 9, 13, 10, 5, C.ours); ctx.restore();
-      this._text("discarded speculation", 942, tallyY + 19, { size: 14, color: C.ink2 });
-
-      const caps = [
-        [0, "With 2 concurrent requests, DP=2 keeps both GPUs 100% busy — GPU 0 runs Req 1 and GPU 1 runs Req 2 independently."],
-        [15, "SSD batches both requests on GPU A, making A slower than DP=2 while GPU B sits mostly empty — so SSD drops to 0.92×."],
-        [30, "RelayLoop batches both requests and splits the loop: GPU B runs early exit + pre + L1 while GPU A runs only L2–L3 + post."],
-        [this.splitSched.events[2].verdict - 0.5, "Miss: GPU B rebuilds from GPU A's true verification result. Even with misses, RelayLoop finishes 10 blocks vs. 8 (DP=2) and 6 (SSD)."],
-        [this.splitSched.events[3].ship1 + 4, "Both DP=2 GPUs are busy, yet batch-2 loop relaying wins on both latency and total throughput (1.15× at C=2, leading through C=8)."],
-      ];
-      let cap = caps[0][1];
-      for (const [ms, c] of caps) if (head >= ms) cap = c;
-      this._round(48, 602, W - 96, 64, 18, C.panel);
-      this._text(cap, W / 2, 641, { size: 18, align: "center", font: FONT_DISPLAY, color: C.ink });
+    _transfer(x, from, to, color) {
+      const ctx = this.ctx;
+      const tail = to - Math.sign(to - from) * 5;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x, from);
+      ctx.lineTo(x, to);
+      ctx.moveTo(x - 4, tail);
+      ctx.lineTo(x, to);
+      ctx.lineTo(x + 4, tail);
+      ctx.stroke();
     }
 
     _commitTick(x, y, label) {
@@ -718,58 +707,10 @@
       ctx.fillStyle = C.text;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x - 4.5, y + 7.5);
-      ctx.lineTo(x + 4.5, y + 7.5);
+      ctx.lineTo(x - 3.5, y + 6);
+      ctx.lineTo(x + 3.5, y + 6);
       ctx.fill();
-      this._text(label, x, y + 22, { size: 14, color: C.ink2, align: "center" });
-    }
-
-    // ---------------------------------------------------------------- results
-    _results(t) {
-      const ctx = this.ctx, C = this.C, rows = this.res.teaser;
-      this._text("Speedup over DFlash2 (DP=2) block SD", 48, 50, { size: 25, weight: 600, font: FONT_DISPLAY });
-      this._text("Batch 1, greedy, 40 prompts (GSM8K, MATH-500, HumanEval, MT-Bench), 512 new tokens. Error bars: 95% CI.",
-        48, 75, { size: 14.5, color: C.ink2 });
-      const X0 = 330, X1 = 1090, top = 132, rowH = 92;
-      const v2x = (v) => X0 + ((v - 0.0) / 1.7) * (X1 - X0);
-
-      // Quiet dashed gridlines + bounded bottom axis spine
-      const axisY = top + rows.length * rowH - 8;
-      ctx.fillStyle = C.axis;
-      ctx.fillRect(X0, axisY, X1 - X0, 1.2);
-      for (let v = 0; v <= 1.6; v += 0.4) {
-        const xx = v2x(v);
-        this._dashedLine(xx, top - 10, xx, axisY, C.hairline, [4, 4], 1);
-        ctx.fillStyle = C.axis;
-        ctx.fillRect(xx - 0.5, axisY, 1.2, 5);
-        this._text(`${v.toFixed(1)}×`, xx, axisY + 22, { size: 14, color: C.ink3, align: "center" });
-      }
-      rows.forEach((r, i) => {
-        const y = top + i * rowH;
-        const g = ease((t - 0.5 - i * 0.25) / 1.0);
-        this._text(r.label, 48, y + 34, { size: 19, weight: 600, font: FONT_DISPLAY });
-        this._text(r.sub, 48, y + 56, { size: 14, color: C.ink2 });
-        const xb = v2x(1 + (r.x - 1) * g);
-        this._round(X0, y + 23, X1 - X0, 22, 11, C.track);
-        this._round(X0, y + 23, Math.max(22, xb - X0), 22, 11, C.ours);
-        if (g > 0.98) {
-          ctx.save();
-          ctx.strokeStyle = C.ink;
-          ctx.globalAlpha = 0.72;
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(v2x(r.lo), y + 34); ctx.lineTo(v2x(r.hi), y + 34);
-          ctx.moveTo(v2x(r.lo), y + 28.5); ctx.lineTo(v2x(r.lo), y + 39.5);
-          ctx.moveTo(v2x(r.hi), y + 28.5); ctx.lineTo(v2x(r.hi), y + 39.5);
-          ctx.stroke();
-          ctx.restore();
-          this._text(`${r.x.toFixed(2)}×`, X1 + 20, y + 40, { size: 20, weight: 600, color: C.oursDeep });
-          if (r.ar) this._text(`${r.ar.toFixed(2)}× AR`, X1 + 92, y + 40, { size: 14, color: C.ink2 });
-        }
-      });
-      const xr = v2x(1);
-      this._dashedLine(xr, top - 14, xr, axisY, C.axis, [5, 4], 1.4);
-      this._text("DFlash2 (DP=2) = 1.00×", xr, top - 22, { size: 14, color: C.ink2, align: "center" });
+      this._text(label, x, y + 21, { size: 14, color: C.ink2, align: "center" });
     }
 
     // ---------------------------------------------------------------- end

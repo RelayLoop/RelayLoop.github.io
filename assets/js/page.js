@@ -25,7 +25,13 @@
     const clock = t => "0:" + String(Math.floor(t)).padStart(2, "0");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     reduced.addEventListener("change", () => { if (reduced.matches) demo.pause(); });
-    range.addEventListener("pointerdown", () => demo.pause());
+    const view = demo.canvas.parentElement;
+    range.addEventListener("pointerdown", e => {
+      demo.pause();
+      range.setPointerCapture(e.pointerId);
+      view.classList.add("scrubbing");
+    });
+    range.addEventListener("lostpointercapture", () => view.classList.remove("scrubbing"));
     range.addEventListener("input", () => {
       if (demo.playing) demo.pause();
       demo.seek(range.valueAsNumber);
@@ -85,7 +91,7 @@
   function makeDemo(id, ctrlId, opts = {}) {
     const canvas = document.getElementById(id);
     if (!canvas) return null;
-    const demo = new window.RelayLoopDemo(canvas, { walkthrough: opts.walkthrough });
+    const demo = new window.RelayLoopDemo(canvas, opts);
     const view = opts.walkthrough ? canvas.parentElement : canvas;
     let width = view.clientWidth;
     new ResizeObserver(() => {
@@ -95,12 +101,30 @@
       }
     }).observe(view);
     if (ctrlId) controls(demo, document.getElementById(ctrlId));
-    if (opts.seek != null) demo.seek(opts.seek);
+
     return demo;
   }
 
   const hero = makeDemo("demo-hero", "demo-hero-controls", { walkthrough: document.getElementById("walkthrough") });
-  const figure = makeDemo("fig-schedule", null, { seek: 15.5 + 19.5 });
+  const figure = makeDemo("fig-schedule", null, { figure: true });
+  figure.seek(figure.duration);
+  const panel = document.querySelector(".schedule-panel");
+  const windows = [...panel.querySelectorAll("button")];
+  const notes = panel.querySelectorAll(".schedule-notes p");
+  windows.forEach((button, index) => button.addEventListener("click", () => {
+    windows.forEach((item, i) => {
+      item.classList.toggle("on", index === i);
+      item.setAttribute("aria-pressed", String(index === i));
+      notes[i].inert = index !== i;
+    });
+    figure.focusSchedule(+button.dataset.start, +button.dataset.end);
+  }));
+  const stages = [
+    ["Draft", "draft"], ["Pre-loop", "prelude"], ["Loop", "ours"], ["Post-loop", "coda"],
+    ["Early exit", "review"], ["Discarded", "ours"], ["Rebuilt", "ours"],
+  ];
+  const key = panel.querySelector(".schedule-key");
+  key.innerHTML = stages.map(([name]) => `<span><i data-stage="${name}"></i>${name}</span>`).join("");
   const allDemos = [hero, figure].filter(Boolean);
   window.RelayLoopPage = { hero, figure };
 
@@ -135,6 +159,9 @@
       toggleBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     }
     allDemos.forEach((d) => d.refreshTheme());
+    key.querySelectorAll("i").forEach((swatch, i) => {
+      swatch.style.backgroundColor = figure.C[stages[i][1]];
+    });
   }
 
   try {
