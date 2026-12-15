@@ -6,11 +6,11 @@
       detail: "GPU B uses an early prediction to start batch 2 while GPU A verifies batch 1. Each batch contains one block per request.",
     },
     {
-      start: 6, label: "Handoff", title: "GPU A picks up at loop 2",
+      start: 7.5, label: "Handoff", title: "GPU A picks up at loop 2",
       detail: "The prediction matches GPU A’s result. GPU B passes batch 2 to GPU A with loop 1 already complete.",
     },
     {
-      start: 11, label: "Recovery", title: "When a prediction misses",
+      start: 14.5, label: "Recovery", title: "When a prediction misses",
       detail: "GPU A’s result for batch 3 differs from the prediction. GPU B uses the verified result to rebuild batch 4.",
     },
   ];
@@ -124,9 +124,10 @@
       // Stretch the short transfer so the handoff can be followed at reading speed.
       const transfer = clamp((p - 0.1) / (recovery ? 0.22 : 0.4));
       const travel = transfer * transfer * (3 - 2 * transfer);
-      const ms = index === 0 ? first.verdict * p
+      // Leave time for the incoming labels to settle and the completed batch to register.
+      const ms = index === 0 ? first.verdict * clamp((p - 0.1) / 0.8)
         : recovery ? miss.verdict + (miss.ship0 - miss.verdict) * clamp((p - 0.32) / 0.58)
-        : first.ship1 + (events[1].verdict - first.ship1) * clamp((p - 0.5) * 2);
+        : first.ship1 + (events[1].verdict - first.ship1) * clamp((p - 0.56) / 0.38);
       dot.style.opacity = motion.matches ? 0 : Math.min(1, transfer * 8, (1 - transfer) * 8);
       dot.style.transform = `translateX(${(recovery ? 1 - travel : travel) * 100}%)`;
       for (const { segment, row, fill } of tracks) {

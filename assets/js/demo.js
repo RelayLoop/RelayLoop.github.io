@@ -83,7 +83,7 @@
 
   const SCENES = [
     { id: "race", t0: 0, t1: 15.5, label: "Race" },
-    { id: "schedule", t0: 15.5, t1: 32.5, label: "How it works" },
+    { id: "schedule", t0: 15.5, t1: 38, label: "How it works" },
   ];
   const DURATION = SCENES[SCENES.length - 1].t1;
   const MIN_TEXT = 14;
@@ -135,9 +135,11 @@
       const w = Math.round(pixelWidth * dpr);
       this.canvas.width = w;
       this.compact = !!this.walkthrough && pixelWidth < 700;
-      this.viewWidth = this.figure ? Math.max(330, pixelWidth) : this.compact ? Math.max(360, pixelWidth) : W;
+      // Keep labels legible on phones and use a finer scale on wide timelines.
+      const chartWidth = Math.max(330, pixelWidth * clamp(pixelWidth / 680, 1, 1.16));
+      this.viewWidth = this.figure ? chartWidth : this.compact ? Math.max(360, pixelWidth) : W;
       this.scale = w / this.viewWidth;
-      this.viewHeight = this.figure ? 500 : this.compact ? 555 : H;
+      this.viewHeight = this.figure ? 453 : this.compact ? 555 : H;
       this.canvas.height = Math.round(this.scale * this.viewHeight);
       this.render(this.t);
     }
@@ -564,7 +566,7 @@
       const tick = now => {
         const dt = Math.max(0, now - last) / 1000;
         last = now;
-        const omega = 18, decay = Math.exp(-omega * dt);
+        const omega = 12, decay = Math.exp(-omega * dt);
         let moving = false;
         this.windowMs.forEach((value, i) => {
           const delta = value - target[i];
@@ -586,7 +588,7 @@
       const C = this.C, ctx = this.ctx;
       const [start, end] = this.windowMs;
       const width = this.viewWidth, narrow = width < 590;
-      const pad = narrow ? 12 : 23, x0 = pad + (narrow ? 55 : 78), x1 = width - pad;
+      const pad = narrow ? 14 : 28, x0 = pad + (narrow ? 55 : 78), x1 = width - pad;
       const px = (x1 - x0) / (end - start);
       const x = ms => x0 + (ms - start) * px;
       const head = this.figure ? end : SCHED_SPAN * clamp((t - 1.2) / (len - 4.2), 0, 1);
@@ -596,27 +598,27 @@
         ["RelayLoop", "GPU B runs loop 1. GPU A finishes loops 2 and 3.", this.splitSched, "B", "A", C.oursDeep],
       ];
       const labels = { draft: "Draft", prelude: "Pre", review: "Exit", p1: "L1", p2: "L2", p3: "L3", coda: "Post" };
-      const rowH = 26, gap = 24;
+      const rowH = 22, gap = 21;
       const interval = px >= 15 ? 5 : px >= 5.8 ? 10 : px >= 3.4 ? 15 : 30;
-      this._text("ms", pad, 24, { color: C.ink2, weight: 500 });
+      this._text("ms", pad, 19, { color: C.ink2, weight: 500 });
       for (let ms = 0; ms <= SCHED_SPAN; ms += interval) {
         if (ms < start || ms > end) continue;
-        this._text(String(ms), x(ms), 24, { color: C.ink2, align: "center" });
+        this._text(String(ms), x(ms), 19, { color: C.ink2, align: "center" });
       }
 
       groups.forEach(([name, description, schedule, upper, lower, color], i) => {
-        const top = 41 + i * 155;
-        const yB = top + 31, yA = yB + rowH + gap;
+        const top = 38 + i * 143;
+        const yB = top + 29, yA = yB + rowH + gap;
         const count = schedule.events.filter(e => e.verdict <= head).length * 2;
         const total = `${count} blocks`;
         const labelW = this._text(name, pad, top + 14, { size: narrow ? 16 : 18, weight: 600, font: FONT_DISPLAY, color });
         const totalW = this._text(total, x1, top + 14, { size: narrow ? 15 : 17, weight: 600, align: "right", color });
         ctx.font = `400 14px ${FONT_SANS}`;
         if (ctx.measureText(description).width + labelW + totalW + 50 < width - 2 * pad) {
-          this._text(description, pad + labelW + 18, top + 13, { color: C.text });
+          this._text(description, pad + labelW + 16, top + 13, { color: C.ink2 });
         }
         for (const [lane, y, gpu] of [[upper, yB, i ? "B" : "0"], [lower, yA, i ? "A" : "1"]]) {
-          this._text("GPU " + gpu, pad, y + 18, { weight: 500, color: C.text });
+          this._text("GPU " + gpu, pad, y + 16, { weight: 500, color: C.text });
           this._round(x0, y, x1 - x0, rowH, 5, C.panel);
           for (const seg of schedule.segs) {
             if (seg.lane !== lane || seg.t1 <= start || seg.t0 >= head) continue;
@@ -632,9 +634,9 @@
             if (seg.recompute) this._hatch(left + inset, y, w - inset * 2, rowH, "rgba(255,255,255,0.48)", r);
             const label = labels[seg.kind];
             ctx.font = `600 14px ${FONT_SANS}`;
-            if (ctx.measureText(label).width + 6 <= w) {
+            if (ctx.measureText(label).width + 10 <= w) {
               if (faded) ctx.globalAlpha /= 0.28;
-              this._text(label, left + w / 2, y + 18, { weight: 600, align: "center", color: faded ? C.text : st.ink });
+              this._text(label, left + w / 2, y + 16, { weight: 600, align: "center", color: faded ? C.text : st.ink });
             }
             ctx.restore();
           }
@@ -651,7 +653,7 @@
               this._transfer(vx, yA - 3, yB + rowH + 3, C.missInk);
               const previous = schedule.events[k - 1];
               if (!previous || (ev.verdict - previous.ship1) * px > 48) {
-                this._text("Miss", vx - 9, yA - 7, { align: "right", weight: 600, color: C.missInk });
+                this._text("Miss", vx - 9, yA - 6, { align: "right", weight: 600, color: C.missInk });
               }
             }
           }
@@ -660,7 +662,7 @@
               s.kind === (upper === "B" ? "p1" : "draft") && !s.wasted);
             const from = Math.max(x0, x(ready.t1));
             const to = x(ev.ship1);
-            const bend = yB + rowH + 9;
+            const bend = yB + rowH + 7;
             if (to - from > 8) {
               ctx.beginPath();
               ctx.moveTo(from - 2, yB + rowH + 1);
@@ -678,12 +680,12 @@
           if (upper === "ssdB") {
             const draft = schedule.segs.find(s => s.lane === upper && s.speculative && s.block === k + 1);
             const from = x(Math.max(start, draft.t1)), to = x(Math.min(head, ev.verdict));
-            if (to - from > 50) this._text("Idle", (from + to) / 2, yB + 18, { align: "center", color: C.ink2 });
+            if (to - from > 50) this._text("Idle", (from + to) / 2, yB + 16, { align: "center", color: C.ink2 });
           }
         }
         if (i < 2) {
           ctx.fillStyle = C.hairline;
-          ctx.fillRect(pad, top + 142, width - 2 * pad, 1);
+          ctx.fillRect(pad, top + 128, width - 2 * pad, 1);
         }
       });
     }

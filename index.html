@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), RelayLoop achieves 1.15x-1.07x higher throughput at 2-8 concurrent requests when both DP=2 GPUs are fully busy, and 1.40x-1.52x single-request speedup—lossless and training-free.">
-  <link rel="stylesheet" href="assets/css/site.css?v=39">
+  <link rel="stylesheet" href="assets/css/site.css?v=40">
   <link rel="icon" href="assets/figures/logo.svg?v=37">
 </head>
 <body id="top">
@@ -170,12 +170,12 @@
       <div class="schedule-key"></div>
       <canvas class="demo-canvas" id="fig-schedule" aria-label="GPU schedules for DFlash2 (DP=2), SSD and RelayLoop. Down arrows mark handoffs. Up arrows return the verified result after a miss."></canvas>
       <div class="schedule-notes" aria-live="polite">
-        <p><b>Follow the arrows.</b> GPU B sends its work down to GPU A. After a miss, GPU A sends the correct result back up. Each verification adds two blocks, one per request.</p>
-        <p inert><b>Batch 2 changes hands at 15.4 ms.</b> GPU B has already run loop 1, so GPU A starts at loop 2. With SSD, GPU B sends only the draft and GPU A still runs all three loops.</p>
-        <p inert><b>GPU A catches a miss at 45.65 ms.</b> GPU B discards its prediction and spends 9.45 ms rebuilding batch 4. GPU A resumes at 55.65 ms, after the transfer.</p>
+        <p><span><b>↓ Handoff</b> GPU B passes work to GPU A.</span> <span><b>↑ Miss</b> GPU A returns the verified result to GPU B.</span></p>
+        <p inert><b>At 15.4 ms,</b> GPU A starts batch 2 at loop 2. With SSD, GPU A still has to run all three loops.</p>
+        <p inert><b>At 45.65 ms,</b> GPU A flags a miss. GPU B rebuilds batch 4 in 9.45 ms and hands it back at 55.65 ms.</p>
       </div>
     </div>
-    <figcaption><b>In this 90 ms example, RelayLoop verifies 10 blocks, DFlash2 verifies 8 and SSD verifies 6.</b> Counts start at 0 ms, including in the zoomed views. This illustrative schedule uses A100 stage timings. The throughput measurements below average six benchmarks.</figcaption>
+    <figcaption><b>In 90 ms, RelayLoop verifies 10 blocks, DFlash2 verifies 8 and SSD verifies 6.</b> Each step verifies one block per request. Counts are cumulative from 0 ms in all three views.</figcaption>
   </figure>
 
   <div class="method-steps">
@@ -311,8 +311,8 @@
 <script src="assets/data/demo.js?v=37"></script>
 <script src="assets/js/results.js?v=37"></script>
 <script src="assets/js/schedule.js?v=37"></script>
-<script src="assets/js/demo.js?v=39"></script>
-<script src="assets/js/walkthrough.js?v=39"></script>
+<script src="assets/js/demo.js?v=40"></script>
+<script src="assets/js/walkthrough.js?v=40"></script>
 <script src="assets/js/charts.js?v=37"></script>
 <script src="assets/js/page.js?v=39"></script>
 </body>
