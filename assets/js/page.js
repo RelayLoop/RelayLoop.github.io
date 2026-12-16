@@ -9,29 +9,6 @@
     replay: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>',
   };
 
-  // Apple-style sliding pill indicator for .segmented controls.
-  function attachSegThumb(seg) {
-    if (!seg) return () => {};
-    const thumb = document.createElement("span");
-    thumb.className = "seg-thumb";
-    thumb.setAttribute("aria-hidden", "true");
-    seg.prepend(thumb);
-    seg.classList.add("has-thumb");
-    const sync = () => {
-      const on = seg.querySelector("button.on");
-      if (!on) return;
-      thumb.style.width = on.offsetWidth + "px";
-      thumb.style.transform = `translateX(${on.offsetLeft - 3}px)`;
-    };
-    requestAnimationFrame(() => {
-      sync();
-      requestAnimationFrame(() => seg.classList.add("ready"));
-    });
-    if ("ResizeObserver" in window) new ResizeObserver(sync).observe(seg);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(sync);
-    return sync;
-  }
-
   // ------------------------------------------------------------------ demos
   function controls(demo, box) {
     const play = document.createElement("button");
@@ -41,7 +18,7 @@
 
     const scrub = document.createElement("div");
     scrub.className = "scrubber-wrap";
-    scrub.innerHTML = `<input type="range" aria-label="Demo position" min="0" max="${demo.duration}" step="0.1">
+    scrub.innerHTML = `<input type="range" aria-label="Demo position" min="0" max="${demo.duration}" step="any">
       <span class="demo-time" aria-hidden="true"></span>`;
     box.appendChild(scrub);
     const range = scrub.querySelector("input"), time = scrub.querySelector("span");
@@ -49,12 +26,19 @@
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     reduced.addEventListener("change", () => { if (reduced.matches) demo.pause(); });
     const view = demo.canvas.parentElement;
+    // Scrubbing holds playback; letting go picks it up again.
+    let resume = false;
     range.addEventListener("pointerdown", e => {
+      resume = demo.playing;
       demo.pause();
       range.setPointerCapture(e.pointerId);
       view.classList.add("scrubbing");
     });
-    range.addEventListener("lostpointercapture", () => view.classList.remove("scrubbing"));
+    range.addEventListener("lostpointercapture", () => {
+      view.classList.remove("scrubbing");
+      if (resume && demo.t < demo.duration) demo.play();
+      resume = false;
+    });
     range.addEventListener("input", () => {
       if (demo.playing) demo.pause();
       demo.seek(range.valueAsNumber);
@@ -77,7 +61,7 @@
       seg.appendChild(b);
       return { s, b };
     });
-    const syncSeg = attachSegThumb(seg);
+    const syncSeg = Motion.segmented(seg);
     const heroCaptions = [...document.querySelectorAll("#hero-caption p")];
 
     play.addEventListener("click", () => {
@@ -104,11 +88,11 @@
         syncSeg();
         lastScene = active;
       }
-      const value = (Math.floor(t * 10) / 10).toFixed(1);
+      range.value = t;
+      range.style.setProperty("--pct", (t / demo.duration * 100) + "%");
+      const value = String(Math.floor(t));
       if (lastValue !== value) {
         lastValue = value;
-        range.value = value;
-        range.style.setProperty("--pct", (t / demo.duration * 100) + "%");
         range.setAttribute("aria-valuetext", `${active.s.label}, ${value} seconds`);
         time.textContent = clock(t) + " / " + clock(demo.duration);
       }
@@ -140,7 +124,7 @@
   const schedSeg = panel.querySelector(".segmented");
   const windows = [...schedSeg.querySelectorAll("button")];
   const notes = panel.querySelectorAll(".schedule-notes p");
-  const syncSchedSeg = attachSegThumb(schedSeg);
+  const syncSchedSeg = Motion.segmented(schedSeg);
   windows.forEach((button, index) => button.addEventListener("click", () => {
     windows.forEach((item, i) => {
       item.classList.toggle("on", index === i);
@@ -206,9 +190,13 @@
   if (toggleBtn) {
     toggleBtn.addEventListener("click", () => {
       const next = isDarkNow() ? "light" : "dark";
-      document.documentElement.dataset.theme = next;
+      const apply = () => {
+        document.documentElement.dataset.theme = next;
+        syncThemeUI();
+      };
       try { localStorage.setItem("relayloop-theme", next); } catch (_) {}
-      syncThemeUI();
+      // Cross-fade the whole page at once, so text, cards and charts change together.
+      if (document.startViewTransition) document.startViewTransition(apply); else apply();
     });
   }
   if (mediaDark && mediaDark.addEventListener) {
@@ -218,51 +206,33 @@
   }
 
   // ------------------------------------------------------------------ charts
-  const brandFill = "var(--brand-fill)";
-  const slateBar = "var(--slate-bar)";
-
-  window.Charts.hbars(document.getElementById("chart-secondgpu"), R.secondGpu, {
-    stacked: true,
-    showCI: false,
-    rowH: 52,
-    max: 1.6,
-    step: 0.4,
-    ref: 1,
-    refLabel: "over DFlash2 (DP=2)",
-    shortRefLabel: "DFlash2 (DP=2) = 1.00×",
-    colorFor: (r) => {
-      if (r.ours) return brandFill;
-      if (r.label.startsWith("SSD")) return "var(--teal)";
-      if (r.label.startsWith("TP=2")) return "var(--slate-light)";
-      return slateBar;
-    },
-  });
-
-  const lineSeries = [
-    { name: "RelayLoop", key: "RelayLoop", color: "var(--brand)", textColor: "var(--brand-deep)" },
-    { name: "SSD", key: "SSD", color: "var(--teal)", textColor: "var(--teal-deep)" },
-    { name: "2DSD", key: "2DSD (DP=2)", color: "var(--coral)", textColor: "var(--coral-deep)" },
-  ];
-  window.Charts.relLines(document.getElementById("chart-m13"), R.m13, {
-    compact: true,
-    ref: "DFlash2 (DP=2)",
-    refLabel: "DP=2 1.00×",
-    yMin: 0.4,
-    yMax: 1.5,
-    yStep: 0.2,
-    xLabel: "Concurrent requests",
-    yLabel: "vs. DFlash2 (DP=2)",
-    show: lineSeries,
-  });
-  document.getElementById("legend-m13").innerHTML = lineSeries
-    .map((s) => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("") +
-    `<span><i style="background:repeating-linear-gradient(90deg,var(--axis) 0 4px,transparent 4px 7px)"></i>DFlash2 (DP=2)</span>`;
+  {
+    const show = [
+      { key: "2DSD (DP=2)", color: "var(--bar-2dsd)" },
+      { key: "SSD", color: "var(--bar-ssd)" },
+      { key: "DFlash2 (DP=2)", color: "var(--bar-dflash)" },
+      { key: "RelayLoop", color: "var(--bar-ours)" },
+    ];
+    const fig = document.getElementById("fig-speedup"), data = R.m13Benchmarks;
+    const chart = window.Charts.groupedBars(fig.querySelector(".chart"), data, { base: "AR (DP=2)", show, max: 4.5, step: 1 });
+    fig.querySelector(".legend").innerHTML = show.map((m) => `<span><i class="pill" style="background:${m.color}"></i>${m.key}</span>`).join("") +
+      `<span><i class="dash"></i>AR (DP=2) = 1×</span>`;
+    const picker = fig.querySelector(".segmented");
+    picker.innerHTML = data.C.map((c) => `<button type="button">${c}</button>`).join("");
+    const syncPicker = Motion.segmented(picker), buttons = [...picker.querySelectorAll("button")];
+    const note = fig.querySelector(".speedup-note");
+    const choose = (i) => {
+      buttons.forEach((b, j) => { b.classList.toggle("on", i === j); b.setAttribute("aria-pressed", String(i === j)); });
+      syncPicker();
+      chart.set(i);
+      note.innerHTML = `<b>${data.C[i] === 1 ? "With one request" : `With ${data.C[i]} concurrent requests`}, RelayLoop averages ${chart.average("RelayLoop", i).toFixed(2)}× the speed of AR</b>, ` +
+        `against ${chart.average("DFlash2 (DP=2)", i).toFixed(2)}× for DFlash2 (DP=2).` + (data.C[i] === 1 ? " DP=2 leaves one GPU idle here." : "");
+    };
+    buttons.forEach((b, i) => b.addEventListener("click", () => choose(i)));
+    choose(0);
+  }
 
   // ------------------------------------------------------------------ tables
-  document.getElementById("tbl-single").innerHTML = R.singleTable.map((r) =>
-    `<tr class="${r.ours ? "ours" : ""}"><td>${r.mode}</td><td class="n">${r.gpus}</td><td class="n">${fmt(r.toks, 1)}</td>` +
-    `<td class="n">${fmt(r.vsSd)}</td><td class="n">${fmt(r.vsAr)}</td></tr>`).join("");
-
   document.getElementById("tbl-split").innerHTML = R.splitPoint.map((r) =>
     `<tr><td class="n">${r.R}</td><td class="n">${r.s}</td><td class="n">${fmt(r.x)}</td><td class="n">${fmt(r.s1)}</td></tr>`).join("");
 

@@ -80,6 +80,11 @@
   --stg-final-ink: #ffffff;
   --stg-other: #cdd2db;
   --stg-rebuilt: #93d3ab;
+  /* Results bars: quiet baselines so RelayLoop carries the only strong color */
+  --bar-2dsd: #d8a6a8;
+  --bar-ssd: #94c2c7;
+  --bar-dflash: #939db1;
+  --bar-ours: #3a76ea;
   --stg-rebuilt-ink: #17482c;
 
   /* Cool-Graphite sequential stage badges (1 -> 4), zero hue collision with data */
@@ -193,6 +198,10 @@
     --stg-final-ink: #ffffff;
     --stg-other: #4b505c;
     --stg-rebuilt: #86c99f;
+    --bar-2dsd: #a97d80;
+    --bar-ssd: #5d9297;
+    --bar-dflash: #6d7587;
+    --bar-ours: #4a89f3;
     --stg-rebuilt-ink: #123a23;
 
     --stage-1-bg: #2c303a;
@@ -287,6 +296,10 @@
   --stg-final-ink: #ffffff;
   --stg-other: #4b505c;
   --stg-rebuilt: #86c99f;
+  --bar-2dsd: #a97d80;
+  --bar-ssd: #5d9297;
+  --bar-dflash: #6d7587;
+  --bar-ours: #4a89f3;
   --stg-rebuilt-ink: #123a23;
 
   --stage-1-bg: #2c303a;
@@ -351,8 +364,9 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
-  transition: background-color 0.25s var(--ease-apple), color 0.25s var(--ease-apple);
 }
+/* Theme changes cross-fade as one picture (page.js). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.28s; }
 
 a { color: var(--link); text-decoration: none; transition: color 0.18s ease, opacity 0.18s ease; }
 a:hover { text-decoration: underline; }
@@ -529,6 +543,7 @@ header.hero {
   letter-spacing: -0.005em;
   text-wrap: balance;
 }
+.hero .lede b { font-weight: 600; color: var(--label); white-space: nowrap; }
 
 .authors {
   font-size: 17px;
@@ -1046,14 +1061,6 @@ table.relay-map td:last-child {
 }
 
 /* ---------- charts (HybridCache figstyle.py card + inside header + capsule grooves) ---------- */
-.chart-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-@media (max-width: 820px) {
-  .chart-grid-2 { grid-template-columns: 1fr; }
-}
 .chart-card {
   position: relative;
   background: var(--fill);
@@ -1069,30 +1076,6 @@ section.band .chart-card {
   .chart-card { padding: 18px 14px 16px; }
 }
 
-.chart-head {
-  margin-bottom: 14px;
-}
-.chart-title {
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.28;
-  letter-spacing: -0.012em;
-  color: var(--label);
-  margin: 0;
-}
-.chart-tag {
-  color: var(--label-2);
-  font-weight: 600;
-  margin-right: 6px;
-}
-.chart-sub {
-  font-size: 13.5px;
-  line-height: 1.4;
-  color: var(--label-2);
-  margin: 4px 0 0;
-}
-
 .chart {
   position: relative;
 }
@@ -1106,7 +1089,17 @@ section.band .chart-card {
 .chart .bar-row { transition: opacity 0.18s ease; cursor: default; }
 .chart svg.has-hover .bar-row { opacity: 0.42; }
 .chart svg.has-hover .bar-row.hovered { opacity: 1; }
-.chart .hover-guide { stroke: var(--axis); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0; transition: opacity 0.14s ease; }
+#fig-speedup .chart { min-height: 344px; }  /* keeps the height steady while the chart redraws */
+.chart .avg-zone { fill: var(--brand-tint); }
+.chart .gname { fill: var(--text); font-size: 12.5px; }
+.chart .gvalue { fill: var(--brand-deep); font-size: 12.5px; font-weight: 600; }
+.chart .ghit { fill: transparent; outline: none; }
+.chart .ghit:focus-visible { stroke: var(--brand); stroke-width: 2; rx: 8px; }
+.speedup-pick { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--label-2); }
+@media (max-width: 600px) {
+  #fig-speedup .chart { min-height: 324px; }
+  .speedup-pick { width: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
+}
 
 .legend {
   display: flex;
@@ -1117,14 +1110,10 @@ section.band .chart-card {
   color: var(--text);
   margin: 10px 0 12px;
 }
-.legend-compact {
-  gap: 6px 14px;
-  font-size: 12px;
-  margin: 0 0 8px;
-}
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
 .legend i { width: 16px; height: 3.5px; border-radius: 99px; display: inline-block; }
-.legend i.pill { width: 22px; height: 8px; border-radius: 99px; }
+.legend i.pill { width: 14px; height: 10px; border-radius: 99px; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--axis); border-radius: 0; }
 
 .tooltip {
   position: absolute;
@@ -1459,9 +1448,12 @@ section.band .table-toggle summary:hover { background: var(--fill-2); }
   gap: 6px;
   transition: background-color 0.18s ease, opacity 0.18s ease, transform 0.15s ease;
 }
-.demo-controls button:active, .relay-steps button:active span { transform: scale(.96); transition: transform 90ms ease-out; }
+.demo-controls > button:active, .relay-steps button:active span, .btn:active, .nav-cta:active, .theme-toggle:active, .copy-btn:active {
+  transform: scale(.96);
+  transition: transform 90ms ease-out;
+}
 @media (prefers-reduced-motion: reduce) {
-  .demo-controls button, .demo-controls button:active, .relay-steps button:active span {
+  .demo-controls > button, .demo-controls > button:active, .relay-steps button:active span, .btn:active, .nav-cta:active, .theme-toggle:active, .copy-btn:active {
     transition: none;
     transform: none;
   }
@@ -1499,14 +1491,9 @@ section.band .segmented { background: var(--fill-3); }
   background: var(--raised);
   box-shadow: 0 1px 2.5px rgba(29, 29, 31, 0.12), 0 0 0 0.5px rgba(29, 29, 31, 0.04);
   pointer-events: none;
-  z-index: 0;
+  z-index: 0;  /* moved by a spring in motion.js */
 }
-.segmented.ready .seg-thumb {
-  transition: transform 0.28s var(--ease-apple), width 0.28s var(--ease-apple);
-}
-@media (prefers-reduced-motion: reduce) {
-  .segmented.ready .seg-thumb { transition: none; }
-}
+.segmented, .segmented button { touch-action: pan-y !important; }  /* leaves sideways drags to the thumb */
 .segmented button {
   position: relative;
   z-index: 1;
@@ -1518,10 +1505,14 @@ section.band .segmented { background: var(--fill-3); }
   font-weight: 500;
   transition: color 0.2s var(--ease-apple), background-color 0.2s ease;
 }
-.segmented button:hover:not(.on) {
-  color: var(--label);
-  background: color-mix(in srgb, var(--raised) 40%, transparent);
+@media (hover: hover) {
+  .segmented button:hover:not(.on) {
+    color: var(--label);
+    background: color-mix(in srgb, var(--raised) 40%, transparent);
+  }
 }
+.segmented button:active:not(.on), .segmented button.aim { color: var(--label); }
+.segmented button:active:not(.on) { background: color-mix(in srgb, var(--raised) 60%, transparent); transition-duration: 0.06s; }
 .segmented button.on {
   background: var(--raised);
   color: var(--label);
@@ -1565,6 +1556,7 @@ section.band .segmented { background: var(--fill-3); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .demo-controls input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.18); }
+  .demo-controls input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); }
 }
 .demo-controls input[type="range"]::-moz-range-thumb {
   width: 14px;

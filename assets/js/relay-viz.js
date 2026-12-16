@@ -45,31 +45,6 @@
     return "";
   }
 
-  function attachSegThumb(seg) {
-    if (!seg) return () => {};
-    let thumb = seg.querySelector(".seg-thumb");
-    if (!thumb) {
-      thumb = document.createElement("span");
-      thumb.className = "seg-thumb";
-      thumb.setAttribute("aria-hidden", "true");
-      seg.prepend(thumb);
-    }
-    seg.classList.add("has-thumb");
-    const sync = () => {
-      const on = seg.querySelector("button.on");
-      if (!on) return;
-      thumb.style.width = on.offsetWidth + "px";
-      thumb.style.transform = `translateX(${on.offsetLeft - 3}px)`;
-    };
-    requestAnimationFrame(() => {
-      sync();
-      requestAnimationFrame(() => seg.classList.add("ready"));
-    });
-    if ("ResizeObserver" in window) new ResizeObserver(sync).observe(seg);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(sync);
-    return sync;
-  }
-
   function renderLegend(container, keys = LEGEND_KEYS) {
     container.innerHTML = keys.map((k) => {
       if (k === "wait") return `<span><i class="rv-swatch-wait"></i>Waiting</span>`;
@@ -494,7 +469,7 @@
       stops,
       decisionTimes,
       label: () => (prev ? prev[2] : ""),
-      update(t, held = Infinity) {
+      update(t, held = Infinity, gliding = false) {
         view.update(t);
         cursorLine.classList.toggle("pending", t >= duration - 1e-4 || stops.some((s) => Math.abs(s.at - t) < 1e-4));
         for (const g of guides) g.classList.toggle("pending", t < +g.dataset.at);
@@ -502,6 +477,7 @@
           const at = +m.dataset.at;
           m.classList.toggle("pending", t < at || (Math.abs(t - at) < 1e-4 && held < revealDelay));
         }
+        if (gliding) return;  // passing through: say only where it lands
         const item = steps.findLast(([at, delay]) => t > at + 1e-4 || (Math.abs(t - at) < 1e-4 && held >= delay)) || steps[0];
         if (item !== prev) {
           readout.innerHTML = `<b>${item[2]}</b> ${item[3]}`;
@@ -539,10 +515,10 @@
       }
     }
 
-    function seek(next, hold = Infinity) {
+    function seek(next, hold = Infinity, gliding = false) {
       t = clamp(next, 0, view.end);
       held = hold;
-      view.update(t, held);
+      view.update(t, held, gliding);
       range.value = String(t);
       const pct = view.end > 0 ? (t / view.end) * 100 : 0;
       range.style.setProperty("--pct", pct.toFixed(2) + "%");
@@ -550,7 +526,18 @@
       syncButton();
     }
 
-    function pause() {
+    // Jumps travel along the timeline, so it stays clear where you went.
+    const glide = window.Motion.spring([0], ([x], done) => seek(x, Infinity, !done), { response: 0.45, rest: 0.05 });
+    function glideTo(target) {
+      const moving = glide.active;
+      pause(moving);
+      if (!moving) glide.jump([t]);
+      glide.to([target]);
+    }
+
+    let selectJump = () => {};
+    function pause(keepGlide = false) {
+      if (keepGlide !== true) glide.stop();
       cancelAnimationFrame(frame);
       frame = 0;
       started = true;
@@ -580,6 +567,8 @@
     }
 
     function start(fromStart = false) {
+      glide.stop();
+      selectJump("all");
       cancelAnimationFrame(frame);
       started = true;
       if (fromStart || (t >= view.end - 1e-4 && held === Infinity)) {
@@ -600,8 +589,8 @@
       stage.querySelectorAll("[data-jump]").forEach((node) => {
         node.addEventListener("click", (e) => {
           e.stopPropagation();
-          pause();
-          seek(+node.dataset.jump, Infinity);
+          selectJump(String(view.decisionTimes.findIndex((d) => Math.abs(d.at - node.dataset.jump) < 1e-4)));
+          glideTo(+node.dataset.jump);
         });
       });
     }
@@ -639,26 +628,28 @@
         });
         picker.appendChild(b);
       });
-      var syncSeg = attachSegThumb(picker);
+      var syncSeg = Motion.segmented(picker);
     }
 
     const jumpSeg = fig.querySelector(".rv-jumps");
     if (jumpSeg) {
-      const syncJump = attachSegThumb(jumpSeg);
+      const syncJump = Motion.segmented(jumpSeg);
       const jumpBtns = [...jumpSeg.querySelectorAll("button")];
+      selectJump = (turn) => {
+        jumpBtns.forEach((b) => {
+          b.classList.toggle("on", b.dataset.turn === turn);
+          b.setAttribute("aria-pressed", String(b.dataset.turn === turn));
+        });
+        syncJump();
+      };
       jumpBtns.forEach((btn) => {
         btn.addEventListener("click", () => {
-          jumpBtns.forEach((b) => {
-            b.classList.toggle("on", b === btn);
-            b.setAttribute("aria-pressed", String(b === btn));
-          });
-          syncJump();
+          selectJump(btn.dataset.turn);
           const idx = btn.dataset.turn;
           if (idx === "all") {
             start(true);
           } else if (view && view.decisionTimes && view.decisionTimes[+idx]) {
-            pause();
-            seek(view.decisionTimes[+idx].at, Infinity);
+            glideTo(view.decisionTimes[+idx].at);
           }
         });
       });
@@ -666,17 +657,29 @@
 
     playBtn.addEventListener("click", () => (frame ? pause() : start()));
     if (replayBtn) replayBtn.addEventListener("click", () => start(true));
-    range.addEventListener("pointerdown", pause);
+    // Scrubbing holds playback; letting go picks it up again.
+    let resume = false;
+    const scrub = () => { pause(); selectJump("all"); };
+    range.addEventListener("pointerdown", (e) => {
+      resume = !!frame;
+      scrub();
+      range.setPointerCapture(e.pointerId);
+    });
+    range.addEventListener("lostpointercapture", () => {
+      if (resume && t < view.end) start();
+      resume = false;
+    });
     range.addEventListener("input", () => {
-      pause();
-      seek(range.valueAsNumber);
+      const next = range.valueAsNumber;  // read first: pausing writes the old position back
+      scrub();
+      seek(next);
     });
     range.addEventListener("keydown", (e) => {
       const step = e.shiftKey ? view.end * 0.1 : view.end * 0.025;
       const map = { ArrowRight: t + step, ArrowUp: t + step, ArrowLeft: t - step, ArrowDown: t - step, Home: 0, End: view.end };
       if (Object.hasOwn(map, e.key)) {
         e.preventDefault();
-        pause();
+        scrub();
         seek(map[e.key]);
       }
     });
@@ -700,23 +703,46 @@
       tip.style.opacity = 1;
     }
 
-    stage.addEventListener("pointerdown", (e) => {
-      if (!e.isPrimary || e.button !== 0 || e.target.closest("[data-jump]")) return;
-      pause();
+    // A finger may be scrolling the page: wait for a sideways move or a tap before taking over.
+    let touch = null;
+    const grab = (e) => {
+      scrub();
       drag = e.pointerId;
       stage.setPointerCapture(drag);
       seek(view.at(e.clientX));
+    };
+    stage.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0 || e.target.closest("[data-jump]")) return;
+      if (e.pointerType === "touch") {
+        touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
+      grab(e);
       showTip(e);
     });
     stage.addEventListener("pointermove", (e) => {
+      if (touch && touch.id === e.pointerId) {
+        const dx = Math.abs(e.clientX - touch.x), dy = Math.abs(e.clientY - touch.y);
+        if (dx < 8 || dx < dy) return;
+        touch = null;
+        grab(e);
+      }
       if (drag === e.pointerId) {
         seek(view.at(e.clientX));
         const tip = stage.querySelector(".rv-tip");
         if (tip) tip.style.opacity = 0;
-      } else if (drag === null) {
+      } else if (drag === null && e.pointerType !== "touch") {
         showTip(e);
       }
     });
+    stage.addEventListener("pointerup", (e) => {
+      if (!touch || touch.id !== e.pointerId) return;
+      touch = null;
+      scrub();
+      seek(view.at(e.clientX));
+      showTip(e);
+    });
+    stage.addEventListener("pointercancel", () => { touch = null; });
     const endDrag = () => { drag = null; };
     stage.addEventListener("pointerup", endDrag);
     stage.addEventListener("pointercancel", endDrag);

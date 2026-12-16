@@ -117,23 +117,6 @@
   const ease = (x) => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
   const fadeIn = (t, t0, d = 0.5) => ease((t - t0) / d);
 
-  // Exact Apple HIG deceleration curve: cubic-bezier(0.22, 1, 0.36, 1)
-  function easeApple(x) {
-    const t = clamp(x, 0, 1);
-    if (t === 0 || t === 1) return t;
-    // Newton-Raphson solve for parametric u given x = Bx(u), P1x=0.22, P2x=0.36
-    let u = t;
-    for (let i = 0; i < 6; i++) {
-      const m = 1 - u;
-      const bx = 3 * m * m * u * 0.22 + 3 * m * u * u * 0.36 + u * u * u;
-      const dx = 3 * m * m * 0.22 + 6 * m * u * (0.36 - 0.22) + 3 * u * u * (1 - 0.36);
-      if (Math.abs(dx) < 1e-6) break;
-      u = clamp(u - (bx - t) / dx, 0, 1);
-    }
-    const m = 1 - u;
-    return 3 * m * m * u * 1.0 + 3 * m * u * u * 1.0 + u * u * u;
-  }
-
   class Demo {
     constructor(canvas, opts = {}) {
       this.canvas = canvas;
@@ -150,7 +133,10 @@
       this._prepareSchedule();
       this.figure = opts.figure;
       this.windowMs = [0, SCHED_SPAN];
-      this.zoomAnim = null;
+      this.zoom = window.Motion.spring(this.windowMs, (x) => {
+        this.windowMs = [...x];
+        this.render(this.t);
+      }, { response: 0.4, rest: 0.02 });
       if (opts.walkthrough) {
         this.walkthrough = opts.walkthrough;
         this.showStep = window.createWalkthrough(this, this.walkthrough);
@@ -585,34 +571,9 @@
       return { color: C.ours, ink: "#ffffff" };
     }
 
-    // Zoom both endpoints smoothly using the Apple HIG deceleration curve (0.42s).
+    // Zoom by moving both ends of the time window. A new choice mid-zoom bends the same motion.
     focusSchedule(start, end) {
-      if (this.zoomFrame) cancelAnimationFrame(this.zoomFrame);
-      const from = [this.windowMs[0], this.windowMs[1]];
-      const target = [start, end];
-      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (reduced || (Math.abs(from[0] - target[0]) < 0.01 && Math.abs(from[1] - target[1]) < 0.01)) {
-        this.windowMs = target;
-        this.render(this.t);
-        this.zoomFrame = null;
-        return;
-      }
-      const duration = 420;
-      const tStart = performance.now();
-      const tick = now => {
-        const raw = clamp((now - tStart) / duration, 0, 1);
-        const k = easeApple(raw);
-        this.windowMs[0] = from[0] + (target[0] - from[0]) * k;
-        this.windowMs[1] = from[1] + (target[1] - from[1]) * k;
-        this.render(this.t);
-        if (raw < 1) {
-          this.zoomFrame = requestAnimationFrame(tick);
-        } else {
-          this.windowMs = [target[0], target[1]];
-          this.zoomFrame = null;
-        }
-      };
-      this.zoomFrame = requestAnimationFrame(tick);
+      this.zoom.to([start, end]);
     }
 
     _schedule(t, len) {

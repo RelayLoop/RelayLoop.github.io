@@ -9,22 +9,6 @@ window.RESULTS = {
     { label: "Dory-4B R=4", sub: "2×A100", x: 1.51, lo: 1.47, hi: 1.55, ar: null },
     { label: "Dory-4B R=4", sub: "2×H100", x: 1.52, lo: 1.48, hi: 1.57, ar: 3.62 },
   ],
-  // Same two A100s, same engine, 40 prompts: what else could the second GPU do for one request?
-  secondGpu: [
-    { label: "DP=2 (2 replicas)", x: 1.00, note: "one request still runs on one GPU" },
-    { label: "TP=2, NCCL", x: 0.95, lo: 0.91, hi: 0.98 },
-    { label: "TP=2, one-shot all-reduce", x: 1.03, lo: 0.99, hi: 1.07 },
-    { label: "SSD (loop stays on GPU A)", x: 1.17, lo: 1.12, hi: 1.21 },
-    { label: "RelayLoop", x: 1.40, lo: 1.35, hi: 1.45, ours: true },
-  ],
-  // README table, A100, R=3, 40 prompts (all baselines on 2xA100 budget; AR shown as reference).
-  singleTable: [
-    { mode: "Autoregressive (DP=2)", gpus: 2, toks: 74.0, vsSd: 0.44, vsAr: 1.00 },
-    { mode: "DFlash2 (DP=2)", gpus: 2, toks: 169.5, vsSd: 1.00, vsAr: 2.29 },
-    { mode: "DFlash2 (TP=2, NCCL / one-shot)", gpus: 2, toks: null, vsSd: "0.95 / 1.03", vsAr: null },
-    { mode: "SSD (loop stays on GPU A)", gpus: 2, toks: 197.7, vsSd: 1.17, vsAr: 2.67 },
-    { mode: "RelayLoop", gpus: 2, toks: 237.3, vsSd: 1.40, vsAr: 3.21, ours: true },
-  ],
   // Split point chosen by the two-stage cost model (A100, 40 prompts where given).
   splitPoint: [
     { R: 2, s: "0 (SSD)", x: 1.25, s1: 1.21 },
@@ -52,6 +36,18 @@ window.RESULTS = {
       "2DSD (DP=2)": [152.41, 280.28, 367.62, 441.36, 500.31],
       "SSD": [203.60, 320.00, 476.84, 690.87, 937.31],
       "RelayLoop": [250.08, 397.83, 607.50, 886.85, 1161.87],
+    },
+  },
+  // Same M13 runs per benchmark: full-concurrency decode tok/s, indexed [concurrency][benchmark].
+  m13Benchmarks: {
+    C: [1, 2, 4, 8, 16],
+    benchmarks: ["GSM8K", "MATH-500", "AIME25", "HumanEval", "MBPP", "MT-Bench"],
+    rates: {
+      "AR (DP=2)": [[74.18, 73.66, 73.12, 73.46, 73.59, 73.93], [148.18, 147.16, 146.12, 146.73, 147.05, 147.68], [229.89, 228.44, 226.16, 226.20, 226.87, 228.31], [368.77, 366.53, 361.59, 358.15, 359.23, 362.10], [558.17, 553.57, 548.43, 535.19, 537.47, 542.49]],
+      "DFlash2 (DP=2)": [[181.88, 226.88, 210.94, 187.41, 185.45, 131.40], [360.95, 454.06, 424.57, 373.82, 374.67, 260.07], [609.05, 761.50, 713.61, 628.99, 621.75, 441.61], [980.43, 1217.64, 1168.96, 1010.82, 1004.16, 714.33], [1539.26, 1909.01, 1852.23, 1594.16, 1560.52, 1163.33]],
+      "2DSD (DP=2)": [[174.82, 202.74, 171.99, 158.87, 156.77, 114.49], [347.53, 401.78, 334.86, 313.20, 310.23, 227.43], [485.19, 548.32, 461.04, 428.55, 421.71, 312.39], [621.07, 687.43, 571.06, 534.81, 521.53, 403.33], [735.49, 793.90, 687.69, 621.10, 607.94, 501.60]],
+      "SSD": [[208.57, 258.97, 237.84, 210.87, 210.55, 145.31], [341.15, 420.73, 389.25, 338.42, 338.95, 237.58], [528.42, 647.06, 587.64, 528.87, 522.69, 370.32], [813.60, 984.78, 919.19, 810.57, 809.19, 586.68], [1195.44, 1444.20, 1351.62, 1197.12, 1185.21, 893.17]],
+      "RelayLoop": [[264.32, 323.94, 293.20, 263.21, 255.16, 181.12], [437.80, 534.76, 483.29, 428.35, 421.51, 299.36], [716.80, 868.27, 790.19, 693.14, 681.37, 496.38], [1134.52, 1356.80, 1269.01, 1112.27, 1076.07, 808.17], [1666.75, 1992.13, 1873.85, 1646.36, 1597.40, 1205.28]],
     },
   },
   // Output quality at C=16, 2xA100: 20 prompts per benchmark from all seven (seed 42, without replacement),

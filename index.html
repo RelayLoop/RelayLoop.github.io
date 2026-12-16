@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</title>
-  <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), RelayLoop achieves 1.16x-1.04x higher decode throughput across 2-16 concurrent requests (1.14x-1.07x end-to-end) and 1.40x-1.52x single-request speedup, with no extra training.">
+  <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. On a single request, it decodes at 3.58x the speed of autoregressive decoding and 1.40x that of DFlash2. With 2-16 concurrent requests on the same two GPUs, it reaches 2.95-3.11x autoregressive decoding and 1.04-1.16x DFlash2. No extra training is needed.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://relayloop.github.io/">
   <meta property="og:title" content="RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers">
-  <meta property="og:description" content="Speculative decoding for looped transformers on two GPUs. 1.40× faster on a single request, with no training.">
-  <meta property="og:image" content="https://relayloop.github.io/assets/figures/og.png?v=2">
+  <meta property="og:description" content="Speculative decoding for looped transformers on two GPUs. On a single request, 3.58× the speed of autoregressive decoding and 1.40× that of DFlash2, with no extra training.">
+  <meta property="og:image" content="https://relayloop.github.io/assets/figures/og.png?v=3">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Four blocks with solo starts take 81 ms; overlapped as a relay they take 58 ms.">
+  <meta property="og:image:alt" content="On one request, RelayLoop runs at 3.58× the speed of AR and 1.40× that of DFlash2. Four blocks with solo starts take 81 ms; overlapped as a relay they take 58 ms.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="assets/css/site.css?v=58">
+  <link rel="stylesheet" href="assets/css/site.css?v=66">
   <link rel="icon" href="assets/figures/logo.svg?v=37">
 </head>
 <body id="top">
@@ -41,7 +41,7 @@
 <div class="hero-shell">
   <header class="hero">
     <h1><span class="pn">RelayLoop</span>: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</h1>
-    <p class="lede">RelayLoop splits a looped transformer's recurrent loop across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. On the same two GPUs, against DFlash2 with one model copy on each (DP=2), it delivers 1.16×–1.04× higher decode throughput across 2–16 concurrent requests (1.14×–1.07× end-to-end) and 1.40×–1.52× single-request speedup, with no extra training.</p>
+    <p class="lede">RelayLoop splits a looped transformer's recurrent loop across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. On a single request, it decodes at <b>3.58×</b> the speed of autoregressive decoding (AR) and <b>1.40×</b> that of DFlash2. With 2–16 concurrent requests, it reaches <b>2.95–3.11×</b> AR and <b>1.04–1.16×</b> DFlash2, even when each baseline runs a copy on both GPUs (DP=2). No extra training is needed.</p>
     <div class="authors"><a href="https://linyewei526.github.io/" target="_blank" rel="noopener">Linye Wei</a><sup>1</sup>, Yihao Liang<sup>2</sup></div>
     <div class="affil"><sup>1</sup>Peking University &nbsp;·&nbsp; <sup>2</sup>Princeton University</div>
     <div class="buttons">
@@ -67,29 +67,6 @@
 </div>
 
 <main>
-<section class="wide reveal" id="teaser">
-  <figure>
-    <div class="chart-grid-2">
-      <div class="chart-card">
-        <div class="chart-head">
-          <p class="chart-title"><span class="chart-tag">(a)</span>Single-request latency (2×A100)</p>
-          <p class="chart-sub">VarLoop (R=3) · 40 prompts × 512 tok · vs. DFlash2 (DP=2)</p>
-        </div>
-        <div class="chart" id="chart-secondgpu"></div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-head">
-          <p class="chart-title"><span class="chart-tag">(b)</span>Throughput vs. concurrency (2×A100)</p>
-          <p class="chart-sub">Six full benchmarks · equal 2-GPU budget vs. DFlash2 (DP=2)</p>
-        </div>
-        <div class="legend legend-compact" id="legend-m13"></div>
-        <div class="chart" id="chart-m13"></div>
-      </div>
-    </div>
-    <figcaption><b>On the same two GPUs, RelayLoop beats DFlash2 (DP=2) at every load we tested, from 1 to 16 requests.</b> (a) With one request, DP=2 leaves a GPU idle; RelayLoop puts both to work. (b) Once both GPUs are busy, SSD falls behind DP=2. RelayLoop stays ahead, by 1.16× at 2 requests and 1.04× at 16.</figcaption>
-  </figure>
-</section>
-
 <section id="overview" class="reveal">
   <p class="eyebrow">Overview</p>
   <h2>A relay, not four solo sprints</h2>
@@ -128,7 +105,7 @@
     <div class="stats">
       <div class="stat accent"><div class="v">1.16×</div><div class="l">vs. DFlash2 (DP=2) at C=2, both GPUs busy (2×A100)</div></div>
       <div class="stat accent"><div class="v">1.12–1.04×</div><div class="l">vs. DFlash2 (DP=2) across C=4–16 requests (1.10–1.07× total)</div></div>
-      <div class="stat"><div class="v">1.40–1.52×</div><div class="l">vs. DFlash2 (DP=2) on 1 request (VarLoop / Dory-4B)</div></div>
+      <div class="stat"><div class="v">3.58×</div><div class="l">vs. AR on 1 request (1.40× vs. DFlash2)</div></div>
       <div class="stat"><div class="v">0</div><div class="l">extra training steps</div></div>
     </div>
   </div>
@@ -294,28 +271,29 @@
 <section class="band reveal" id="results">
   <p class="eyebrow">Benchmarks</p>
   <h2>Results</h2>
-  <p>All measurements use greedy decoding in our compiled inference engine (CUDA graphs, vLLM Marlin MoE kernels, Triton attention) on two NVLink-connected A100 80GB or H100 GPUs. Every method in a comparison runs in the same engine on the same node.</p>
+  <p>All measurements use greedy decoding in our compiled inference engine (CUDA graphs, vLLM Marlin MoE kernels, Triton attention) on two NVLink-connected A100 80GB GPUs. Every method in a comparison runs in the same engine on the same node.</p>
 
-  <h3>Multi-request concurrency (equal 2-GPU budget vs. DFlash2 DP=2)</h3>
-  <p>The fairest test of a two-GPU serving method is against two independent data-parallel replicas (DP=2) when both GPUs are actively serving requests. We evaluated six complete benchmarks—GSM8K, MATH-500, AIME25, HumanEval, MBPP, and MT-Bench—generating until end-of-sequence (EOS) or 1,024 new tokens across 1–16 concurrent requests on 2×A100. Single-GPU baselines (AR, DFlash2, 2DSD) run as two independent DP=2 replicas whenever C ≥ 2, keeping hardware identical at two GPUs across all methods. Relative throughput vs. DFlash2 (DP=2) is plotted in <a href="#teaser">panel (b)</a> above; aggregate decode throughput in tok/s (equal-weight mean across the six benchmarks) is listed below:</p>
-  <div class="tbl-card"><div class="tbl-wrap"><table id="tbl-m13"></table></div></div>
-  <p style="margin-top:18px;"><b>Why the margin narrows at C = 16 on this sparse MoE model.</b> TML-d24-varloop activates 8 of 128 experts per token. Under autoregressive decoding (AR), a single request loads at most 8 experts per step (13.6 ms), whereas 8 requests per GPU (C = 16 under DP = 2) route 8 independent tokens across roughly 50 distinct experts—multiplying MoE weight reads and more than doubling step latency to 29.3 ms (2.16×). DFlash2 already verifies 8 tokens per request at batch size 1 (20.3 ms, 1.50× AR), paying much of that multi-expert memory-bandwidth cost up front. At 8 requests per GPU (64 tokens), nearly all 128 experts are already loaded and additional tokens reuse those weights, so step latency grows by only 1.89× to 38.4 ms (1.31× AR). Because accepted length stays steady (~3.8 tokens/round), DFlash2's decode speedup over AR rises from 2.54× at 1 request to 2.94× at 16 requests. RelayLoop still outperforms DFlash2 (DP = 2) on all six benchmarks at C = 16, averaging 1,664 vs. 1,603 tok/s (1.04×) in full-concurrency decode and 1,162 vs. 1,086 tok/s (1.07×) in end-to-end total throughput (including prefill, refills, and tail drain).</p>
-
-  <h3>Single-request latency (same 2-GPU budget)</h3>
-  <div class="tbl-card">
-    <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>Method</th><th class="n">GPUs</th><th class="n">tok/s</th><th class="n">× DFlash2 (DP=2)</th><th class="n">× AR</th></tr></thead>
-        <tbody id="tbl-single"></tbody>
-      </table>
+  <h3>Speedup from 1 to 16 concurrent requests</h3>
+  <p>The fairest test of a two-GPU serving method is against two independent data-parallel replicas (DP=2) when both GPUs are actively serving requests. We evaluated six complete benchmarks—GSM8K, MATH-500, AIME25, HumanEval, MBPP, and MT-Bench—generating until end-of-sequence (EOS) or 1,024 new tokens across 1–16 concurrent requests on 2×A100. Single-GPU baselines (AR, DFlash2, 2DSD) run as two independent DP=2 replicas whenever C ≥ 2, keeping hardware identical at two GPUs across all methods. The chart compares decode throughput at full concurrency:</p>
+  <figure id="fig-speedup">
+    <div class="chart-card">
+      <div class="rv-head">
+        <strong>Speedup over AR (DP=2) on two A100s</strong>
+        <div class="speedup-pick"><span>Concurrent requests</span><div class="segmented" role="group" aria-label="Concurrent requests"></div></div>
+      </div>
+      <div class="legend"></div>
+      <div class="chart"></div>
     </div>
-  </div>
-  <p class="muted">TML-d24-varloop (6 pre-loop, 12 looped × R = 3, 6 post-loop layers; 8 of 128 experts active per token), 2×A100, 40 prompts × 512 new tokens. RelayLoop beats DFlash2 (DP=2) on all 40 prompts (at least 1.11×), averaging 1.48× on GSM8K, 1.39× on MATH-500, 1.37× on HumanEval, and 1.38× on MT-Bench. On 2×H100 it reaches 1.38× (95% CI: 1.32–1.46) over DFlash2 (DP=2), and on NVIDIA Dory1.0-4B (R=4) it reaches 1.51× on 2×A100 and 1.52× on 2×H100.</p>
+    <figcaption><span class="speedup-note" aria-live="polite"></span> Higher is better. The average is the mean of the six speedups.</figcaption>
+  </figure>
+  <p>The same runs in tok/s, averaged over the six benchmarks:</p>
+  <div class="tbl-card"><div class="tbl-wrap"><table id="tbl-m13"></table></div></div>
 
   <h3>Limitations</h3>
   <ul class="limit-list">
+    <li>Our lead over DFlash2 (DP=2) shrinks as concurrency grows, from 1.16× at 2 requests to 1.04× at 16. RelayLoop does extra work, such as early exits and rebuilds after a miss. That work is nearly free while the GPUs have room to spare, but at high concurrency decoding becomes increasingly compute-bound and it starts to cost real time.</li>
     <li>Requires a looped model that supports accurate early exits (e.g., trained with variable loop counts). Fixed-depth models like Inkling 2 Mini have low early-exit accuracy and do not benefit.</li>
-    <li>Currently evaluated with greedy decoding only; extending to stochastic sampling (e.g., with fixed per-position random seeds) is left for future work. All timings come from our own compiled engine; the official 2DSD vLLM branch has not been benchmarked directly.</li>
+    <li>The results on this page cover one model, TML-d24-varloop. We plan to run experiments on more looped models next.</li>
   </ul>
 </section>
 
@@ -373,12 +351,13 @@
 </footer>
 
 <script src="assets/data/demo.js?v=47"></script>
-<script src="assets/js/results.js?v=48"></script>
+<script src="assets/js/results.js?v=51"></script>
 <script src="assets/js/schedule.js?v=51"></script>
-<script src="assets/js/demo.js?v=53"></script>
+<script src="assets/js/motion.js?v=2"></script>
+<script src="assets/js/demo.js?v=54"></script>
 <script src="assets/js/walkthrough.js?v=46"></script>
-<script src="assets/js/charts.js?v=47"></script>
-<script src="assets/js/relay-viz.js?v=54"></script>
-<script src="assets/js/page.js?v=52"></script>
+<script src="assets/js/charts.js?v=55"></script>
+<script src="assets/js/relay-viz.js?v=56"></script>
+<script src="assets/js/page.js?v=57"></script>
 </body>
 </html>
