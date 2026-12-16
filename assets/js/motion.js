@@ -1,4 +1,5 @@
-// Shared motion: a critically damped spring and the segmented control built on it.
+// Shared motion: a critically damped spring, and the segmented control: a glass lens (glass.js) where WebGL2
+// allows it, else a sliding thumb built on the spring.
 // A spring restarts from what is on screen and keeps its speed, so every move can be interrupted.
 (function () {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -45,6 +46,8 @@
   /** Sliding thumb for .segmented: tap a segment, or drag the thumb across. Returns sync(). */
   function segmented(seg) {
     if (!seg) return () => {};
+    const lens = !calm.matches && window.Glass && window.Glass.segmentedLens(seg);
+    if (lens) return lens;
     const thumb = document.createElement("span");
     thumb.className = "seg-thumb";
     thumb.setAttribute("aria-hidden", "true");

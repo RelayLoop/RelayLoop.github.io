@@ -98,8 +98,12 @@
   --stage-4-ink: #ffffff;
 
   /* Materials & subtle elevation (flat-first like figstyle.py) */
-  --nav-bg: rgba(255, 255, 255, 0.82);
-  --nav-border: #e5e5ea;
+  --nav-bg: rgba(255, 255, 255, 0.64);
+  --nav-border: rgba(29, 29, 31, 0.07);
+  --nav-edge: rgba(255, 255, 255, 0.9);
+  --nav-shadow: 0 1px 2px rgba(29, 29, 31, 0.04), 0 8px 28px rgba(29, 29, 31, 0.08);
+  --nav-pill: rgba(29, 29, 31, 0.07);
+  --thumb: #ffffff;             /* selected segment, lighter than its groove in both themes */
   --tooltip-bg: rgba(29, 29, 31, 0.93);
   --tooltip-border: rgba(255, 255, 255, 0.12);
   --stage-shadow:
@@ -213,8 +217,12 @@
     --stage-4-bg: #8e98ad;
     --stage-4-ink: #0c0d0f;
 
-    --nav-bg: rgba(18, 19, 22, 0.8);
+    --nav-bg: rgba(30, 31, 36, 0.62);
     --nav-border: rgba(255, 255, 255, 0.09);
+    --nav-edge: rgba(255, 255, 255, 0.12);
+    --nav-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+    --nav-pill: rgba(255, 255, 255, 0.12);
+    --thumb: #555965;
     --tooltip-bg: rgba(34, 35, 40, 0.95);
     --tooltip-border: rgba(255, 255, 255, 0.14);
     --stage-shadow:
@@ -311,8 +319,12 @@
   --stage-4-bg: #8e98ad;
   --stage-4-ink: #0c0d0f;
 
-  --nav-bg: rgba(18, 19, 22, 0.8);
+  --nav-bg: rgba(30, 31, 36, 0.62);
   --nav-border: rgba(255, 255, 255, 0.09);
+  --nav-edge: rgba(255, 255, 255, 0.12);
+  --nav-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  --nav-pill: rgba(255, 255, 255, 0.12);
+  --thumb: #555965;
   --tooltip-bg: rgba(34, 35, 40, 0.95);
   --tooltip-border: rgba(255, 255, 255, 0.14);
   --stage-shadow:
@@ -346,7 +358,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 68px;
+  scroll-padding-top: 76px;
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -390,38 +402,34 @@ sup.ref a {
   border-radius: 8px;
 }
 
-/* ---------- sticky local navigation ---------- */
+/* ---------- floating glass navigation ---------- */
 .nav {
+  --nav-h: 48px;
+  --nav-gap: 10px;
   position: sticky;
-  top: 0;
+  top: var(--nav-gap);
   z-index: 30;
+  width: min(100% - 24px, var(--content));
+  height: var(--nav-h);
+  margin: var(--nav-gap) auto calc(-1 * (var(--nav-h) + var(--nav-gap)));  /* takes no room: the page starts behind it */
+  border-radius: 980px;
   background: var(--nav-bg);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid var(--nav-border);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  box-shadow: inset 0 0 0 0.5px var(--nav-border), inset 0 1px 0.5px var(--nav-edge), var(--nav-shadow);
   font-size: 12.5px;
   letter-spacing: -0.008em;
 }
 @media (prefers-reduced-transparency: reduce) {
   .nav { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-.nav-progress {
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  height: 1.5px;
-  width: 100%;
-  background: var(--brand);
-  transform-origin: left center;
-  transform: scaleX(0);
-  opacity: 0.85;
-  pointer-events: none;
+@media (prefers-contrast: more) {
+  .nav { background: var(--bg); box-shadow: inset 0 0 0 1px var(--label); }
 }
 .nav-inner {
-  max-width: var(--wide);
-  margin: 0 auto;
-  padding: 0 var(--gutter);
-  height: 52px;
+  height: 100%;
+  padding: 0 9px 0 20px;
+  border-radius: inherit;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -444,6 +452,7 @@ sup.ref a {
 }
 .nav .brand:hover { text-decoration: none; opacity: 0.85; }
 .nav-links {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -458,14 +467,22 @@ sup.ref a {
 }
 .nav a:not(.brand):not(.nav-cta):hover {
   color: var(--label);
-  background: var(--fill);
   text-decoration: none;
 }
-.nav a.active:not(.nav-cta) {
-  color: var(--label);
-  font-weight: 600;
-  background: var(--fill-sub);
+.nav .nav-links a { position: relative; }  /* above the pill */
+.nav a.active:not(.nav-cta) { color: var(--label); font-weight: 600; }
+.nav-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 980px;
+  background: var(--nav-pill);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;  /* moved by a spring in page.js */
 }
+.nav-pill.on { opacity: 1; }
 .nav-cta {
   margin-left: 8px;
   padding: 5px 13px;
@@ -508,7 +525,7 @@ sup.ref a {
 /* ---------- hero ---------- */
 .hero-shell {
   background-image: var(--hero-glow);
-  padding-bottom: 12px;
+  padding: 58px 0 12px;  /* the nav floats over the top */
 }
 
 header.hero {
@@ -1488,7 +1505,7 @@ section.band .segmented { background: var(--fill-3); }
   bottom: 3px;
   left: 3px;
   border-radius: 980px;
-  background: var(--raised);
+  background: var(--thumb);
   box-shadow: 0 1px 2.5px rgba(29, 29, 31, 0.12), 0 0 0 0.5px rgba(29, 29, 31, 0.04);
   pointer-events: none;
   z-index: 0;  /* moved by a spring in motion.js */
@@ -1524,8 +1541,29 @@ section.band .segmented { background: var(--fill-3); }
   box-shadow: none;
 }
 
+/* With the glass lens (glass.js): a flat pill at rest; while data-glass-moving the canvas draws it as clear glass.
+   Controls in the page stay flat until they are used. Only the floating nav is glass at rest. */
+.segmented.has-glass { isolation: isolate; }
+.segmented.has-glass button { isolation: isolate; }
+.segmented.has-glass button.on, .segmented.has-glass button:active:not(.on) { background: transparent; box-shadow: none; }
+.glass-canvas { position: absolute; z-index: 30; max-width: none; width: 0; height: 0; pointer-events: none; }
+.glass-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--thumb);
+  box-shadow: 0 1px 2.5px rgba(29, 29, 31, 0.12), 0 0 0 0.5px rgba(29, 29, 31, 0.04);
+  pointer-events: none;
+}
+[data-glass-moving] .glass-highlight { opacity: 0; }
+.segmented[data-glass-moving] button { transition: none; }
+.segmented[data-glass-traveling] button.on { color: var(--label-2); }
+
 /* Custom capsule range scrubber */
 .scrubber-wrap {
+  position: relative;
+  isolation: isolate;
   flex: 1;
   min-width: 170px;
   display: flex;
@@ -1539,13 +1577,17 @@ section.band .segmented { background: var(--fill-3); }
   height: 44px;
   min-width: 0;
   margin: 0;
-  background: linear-gradient(to right, var(--brand-fill) var(--pct, 0%), var(--fill-2) var(--pct, 0%)) center / 100% 5px no-repeat;
+  background: transparent;
+  --track: linear-gradient(to right, var(--brand-fill) var(--pct, 0%), var(--fill-2) var(--pct, 0%));
   cursor: pointer;
   touch-action: pan-y;
 }
+.demo-controls input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+.demo-controls input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
 .demo-controls input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  margin-top: -4px;  /* centred on the track */
   width: 14px;
   height: 14px;
   border-radius: 99px;
@@ -1566,6 +1608,17 @@ section.band .segmented { background: var(--fill-3); }
   border: 0.5px solid rgba(29, 29, 31, 0.2);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
+/* Glass thumb at rest (REST × UNIT in tools/glass/range.ts); held, the canvas draws the open lens. */
+.demo-controls input[type="range"].has-glass::-webkit-slider-thumb {
+  width: 26px;
+  height: 15px;
+  margin-top: -4.5px;
+  transform: none;
+  transition: none;
+}
+.demo-controls input[type="range"].has-glass::-moz-range-thumb { width: 26px; height: 15px; }
+.demo-controls input[type="range"][data-glass-moving]::-webkit-slider-thumb { opacity: 0; }
+.demo-controls input[type="range"][data-glass-moving]::-moz-range-thumb { opacity: 0; }
 .demo-time {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -1577,6 +1630,7 @@ section.band .segmented { background: var(--fill-3); }
 
 @media (pointer: coarse) {
   .demo-controls button { min-height: 44px; }
+  .rv-controls .rv-replay { min-width: 44px; }
   .segmented button { min-height: 38px; }
 }
 

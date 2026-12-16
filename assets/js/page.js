@@ -1,4 +1,4 @@
-// Page wiring: theme toggle, reading progress, demo controls, charts, tables, BibTeX copy, scroll reveals.
+// Page wiring: theme toggle, nav highlight, demo controls, charts, tables, BibTeX copy, scroll reveals.
 (function () {
   const R = window.RESULTS;
   const fmt = (v, d = 2) => (v == null ? "—" : typeof v === "number" ? v.toFixed(d) : v);
@@ -232,6 +232,9 @@
     choose(0);
   }
 
+  // ------------------------------------------------------------------ glass slider thumbs
+  if (window.Glass) document.querySelectorAll('input[type="range"]').forEach((r) => window.Glass.rangeLens(r));
+
   // ------------------------------------------------------------------ tables
   document.getElementById("tbl-split").innerHTML = R.splitPoint.map((r) =>
     `<tr><td class="n">${r.R}</td><td class="n">${r.s}</td><td class="n">${fmt(r.x)}</td><td class="n">${fmt(r.s1)}</td></tr>`).join("");
@@ -302,29 +305,53 @@
     });
   }
 
-  // ------------------------------------------------------------------ nav highlight & reading progress
+  // ------------------------------------------------------------------ nav highlight
   const links = [...document.querySelectorAll(".nav-links a[href^='#']")];
   const sections = links
     .map((a) => ({ a, el: document.querySelector(a.getAttribute("href")) }))
     .filter((item) => item.el);
 
-  const progress = document.getElementById("nav-progress");
+  // The pill behind the current section glides from link to link.
+  const pill = document.createElement("span");
+  pill.className = "nav-pill";
+  pill.setAttribute("aria-hidden", "true");
+  const navLinks = document.querySelector(".nav-links");
+  navLinks.prepend(pill);
+  const pillMove = Motion.spring([0, 0], ([x, w]) => {
+    pill.style.width = `${w}px`;
+    pill.style.transform = `translateX(${x}px)`;
+  }, { response: 0.4 });
+  let current = null;
+  const movePill = (a, jump) => {
+    if (a) {
+      const spot = [a.offsetLeft, a.offsetWidth];
+      if (jump || !current) pillMove.jump(spot); else pillMove.to(spot);
+      // On a phone the links scroll sideways: keep the current one in view.
+      const row = navLinks.parentElement;
+      if (row.scrollWidth > row.clientWidth) {
+        const left = navLinks.offsetLeft + a.offsetLeft - (row.clientWidth - a.offsetWidth) / 2;
+        row.scrollTo({ left, behavior: jump || Motion.calm.matches ? "auto" : "smooth" });
+      }
+    }
+    else navLinks.parentElement.scrollTo({ left: 0, behavior: Motion.calm.matches ? "auto" : "smooth" });  // back at the top: show the name again
+    pill.classList.toggle("on", !!a);
+    current = a;
+  };
+  new ResizeObserver(() => movePill(current, true)).observe(navLinks);
+
   let ticking = false;
   const updateScrollUI = () => {
     ticking = false;
-    const doc = document.documentElement;
-    if (progress) {
-      const max = doc.scrollHeight - window.innerHeight;
-      const ratio = max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
-      progress.style.transform = `scaleX(${ratio.toFixed(4)})`;
-    }
     let activeId = null;
     for (const { el } of sections) {
       if (el.getBoundingClientRect().top <= 140) activeId = el.id;
     }
+    let active = null;
     for (const { a, el } of sections) {
       a.classList.toggle("active", el.id === activeId);
+      if (el.id === activeId) active = a;
     }
+    if (active !== current) movePill(active);
   };
   window.addEventListener("scroll", () => {
     if (!ticking) { ticking = true; requestAnimationFrame(updateScrollUI); }
