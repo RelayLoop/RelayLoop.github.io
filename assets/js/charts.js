@@ -364,7 +364,12 @@
     // Reference line at 1.00x
     const refLabel = opt.refLabel || `${opt.ref} = 1.00×`;
     el("line", { class: "ref", x1: left, x2: W - right, y1: y(1), y2: y(1) }, svg);
-    text(svg, W - right + 8, y(1) - 3, refLabel, {
+    const anyJustAboveRef = ys.some((arr) => {
+      const last = arr[arr.length - 1];
+      return last >= 1.0 && last < 1.12;
+    });
+    const refTextBaseline = anyJustAboveRef ? y(1) + 12 : y(1) - 3;
+    text(svg, W - right + 8, refTextBaseline, refLabel, {
       class: "sub",
       style: compact ? "font-size: 11px;" : "",
     });
@@ -411,10 +416,12 @@
 
     // End labels with collision avoidance (and clearance from reference label)
     ends.sort((a, b) => a.y - b.y);
-    const refTextY = y(1) - 3;
+    const refTextY = refTextBaseline - 4;
     const minGap = compact ? 16 : 18;
     for (let i = 0; i < ends.length; i++) {
-      if (ends[i].y >= refTextY && ends[i].y - refTextY < minGap) {
+      if (ends[i].y < refTextY && refTextY - ends[i].y < minGap) {
+        ends[i].y = refTextY - minGap;
+      } else if (ends[i].y >= refTextY && ends[i].y - refTextY < minGap) {
         ends[i].y = refTextY + minGap;
       }
       if (i > 0 && ends[i].y - ends[i - 1].y < minGap) {

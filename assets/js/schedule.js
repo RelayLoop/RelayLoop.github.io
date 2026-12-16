@@ -15,15 +15,15 @@
     ship: 0.50,      // send the next block's loop-1 hidden states (~23 KB) from GPU B to GPU A
   };
 
-  // Softened Apple HIG palette matching the HybridCache editorial figure system
+  // Stage palette shared by every diagram: lavender = prepare, blue ramp = loops, apricot = readouts.
   const STAGE = {
-    draft: { name: "Draft", color: "#58A85A", ink: "#ffffff" },          // Soft Apple Green (DFlash2 drafter)
-    prelude: { name: "Pre-loop", color: "#7CCBFF", ink: "#0A345C" },     // Blue ramp: Bright Sky
-    p1: { name: "Loop 1", color: "#4C86F2", ink: "#ffffff" },            // Blue ramp: Brand Blue
-    p2: { name: "Loop 2", color: "#4C86F2", ink: "#ffffff" },
-    p3: { name: "Loop 3", color: "#4C86F2", ink: "#ffffff" },
-    coda: { name: "Post-loop + head", color: "#123278", ink: "#ffffff" },// Blue ramp: Deep Navy
-    review: { name: "Early exit", color: "#EB8F44", ink: "#ffffff" },    // Warm Orange (Early exit)
+    draft:   { name: "Draft",            color: "#cdc8f6", ink: "#312a6b" },
+    prelude: { name: "Pre-loop",         color: "#9d95e8", ink: "#ffffff" },
+    p1:      { name: "Loop 1",           color: "#a5c8fb", ink: "#123463" },
+    p2:      { name: "Loop 2",           color: "#5b92f3", ink: "#ffffff" },
+    p3:      { name: "Loop 3",           color: "#345fc9", ink: "#ffffff" },
+    review:  { name: "Early exit",       color: "#fad09c", ink: "#5a340a" },
+    coda:    { name: "Post-loop + head", color: "#f0a05f", ink: "#ffffff" },
   };
 
   /** Single-GPU block SD: every block runs draft -> prelude -> pass 1..3 -> coda serially. */
@@ -38,33 +38,6 @@
       t += SEG.write;
     }
     return { segs, end: t };
-  }
-
-  /**
-   * SSD-style, split point s = 0: GPU A runs prelude + passes 1..3 + coda; GPU B only drafts the next block ahead
-   * (~10% of a step) and sits idle for the rest of verification. On a miss, B redrafts from A's verdict.
-   */
-  function ssdSchedule(hits) {
-    const segs = [], events = [];
-    let a = 0;
-    const handoff = 0.25;
-    for (let k = 0; k < hits.length; k++) {
-      let ta = a;
-      for (const kk of ["prelude", "p1", "p2", "p3", "coda"]) {
-        segs.push({ lane: "ssdA", kind: kk, block: k, t0: ta, t1: ta + SEG[kk] });
-        ta += SEG[kk];
-      }
-      const v = ta;
-      segs.push({ lane: "ssdB", kind: "draft", block: k + 1, t0: a, t1: a + SEG.draft, speculative: true, wasted: !hits[k] });
-      let ready = v;
-      if (!hits[k]) {
-        segs.push({ lane: "ssdB", kind: "draft", block: k + 1, t0: v, t1: v + SEG.draft, recompute: true });
-        ready = v + SEG.draft;
-      }
-      events.push({ block: k, verdict: v, hit: hits[k], ship0: ready, ship1: ready + handoff });
-      a = ready + handoff;
-    }
-    return { segs, events, end: a };
   }
 
   /**
@@ -122,8 +95,8 @@
 
   // Batch-2 (C = 2 concurrent requests) A100 segment profile calibrated to M13 equal-weight 6-benchmark means:
   //   DFlash2 (DP=2): 374.7 tok/s -> 20.35 ms/block per GPU (GPU A serves Req 1, GPU B serves Req 2 -> 2 blocks / 20.35 ms)
-  //   SSD (C=2, B=2): 344.4 tok/s -> ~21.85 ms hit (+2.25 ms miss redraft) per 2-block step
-  //   RelayLoop (C=2, B=2): 432.5 tok/s -> 14.85 ms hit on GPU A (+0.55 ms ship; 12.60 ms lookahead on GPU B; +9.45 ms miss)
+  //   SSD (C=2, B=2): 344.4 tok/s -> 19.85 ms hit (+4.80 ms to redraft and rerun the pre-loop on a miss) per 2-block step
+  //   RelayLoop (C=2, B=2): 434.2 tok/s -> 14.85 ms hit on GPU A (+0.55 ms ship; 12.60 ms lookahead on GPU B; +9.45 ms miss)
   const SEG_B2 = {
     draft: 2.25,
     prelude: 2.55,
@@ -147,70 +120,87 @@
         segs.push({ lane: "dp1", kind: k, block: b, t0: cur, t1: cur + SEG[k] });
         cur += SEG[k];
       }
-      events.push({ block: b, verdict: cur });
+      events.push({ verdict: cur, n: 2 * (b + 1) });
       t = cur + write;
     }
     return { segs, events, end: t };
   }
 
-  /** SSD at C = 2 (B=2 across both GPUs): GPU B drafts both requests; GPU A runs pre + L1-L3 + post for both. */
+  /**
+   * SSD at C = 2, as benchmarked (code/M13_full_decode_matrix/ssd13.py): GPU A runs all three loops + post-loop. Its
+   * loop-1 state goes to GPU B, which runs the early exit, drafts the next blocks and runs their pre-loop layers.
+   */
   function ssdScheduleC2(hits) {
-    const segs = [], events = [];
+    const S = SEG_B2, segs = [], events = [];
     let a = 0;
     for (let k = 0; k < hits.length; k++) {
       let ta = a;
-      for (const kk of ["prelude", "p1", "p2", "p3", "coda"]) {
-        const d = kk === "coda" ? 3.05 : kk === "p2" || kk === "p3" ? 5.80 : SEG_B2[kk];
-        segs.push({ lane: "ssdA", kind: kk, block: k, t0: ta, t1: ta + d });
-        ta += d;
+      for (const kk of ["p1", "p2", "p3", "coda"]) {
+        segs.push({ lane: "ssdA", kind: kk, block: k, t0: ta, t1: ta + S[kk] });
+        ta += S[kk];
       }
       const v = ta;
-      segs.push({ lane: "ssdB", kind: "draft", block: k + 1, t0: a, t1: a + SEG_B2.draft, speculative: true, wasted: !hits[k] });
-      let ready = v;
-      if (!hits[k]) {
-        segs.push({ lane: "ssdB", kind: "draft", block: k + 1, t0: v, t1: v + SEG_B2.draft, recompute: true });
-        ready = v + SEG_B2.draft;
-      }
-      events.push({ block: k, verdict: v, hit: hits[k], ship0: ready, ship1: ready + SEG_B2.ssdShip });
-      a = ready + SEG_B2.ssdShip;
-    }
-    return { segs, events, end: a };
-  }
-
-  /** RelayLoop at C = 2 (B=2 pipelined across GPU B + GPU A): each step verifies 2 blocks (Req 1 + Req 2). */
-  function splitScheduleC2(hits) {
-    const segs = [], events = [];
-    let a = 0;
-    for (let k = 0; k < hits.length; k++) {
-      const v = a + SEG_B2.p2 + SEG_B2.p3 + SEG_B2.coda;
-      segs.push({ lane: "A", kind: "p2", block: k, t0: a, t1: a + SEG_B2.p2 });
-      segs.push({ lane: "A", kind: "p3", block: k, t0: a + SEG_B2.p2, t1: a + SEG_B2.p2 + SEG_B2.p3 });
-      segs.push({ lane: "A", kind: "coda", block: k, t0: a + SEG_B2.p2 + SEG_B2.p3, t1: v });
-      let t = a;
-      for (const kk of ["review", "draft", "prelude", "p1"]) {
-        const d = kk === "review" ? SEG_B2.coda : SEG_B2[kk];
-        segs.push({ lane: "B", kind: kk, block: k + 1, t0: t, t1: t + d, speculative: true, wasted: !hits[k] });
+      let t = a + S.p1 + S.ssdShip;
+      for (const kk of ["review", "draft", "prelude"]) {
+        const d = kk === "review" ? S.coda : S[kk];
+        segs.push({ lane: "ssdB", kind: kk, block: k + 1, t0: t, t1: t + d, speculative: true, wasted: !hits[k] });
         t += d;
       }
       let ready = v;
       if (!hits[k]) {
-        let r = v;
-        for (const kk of ["draft", "prelude", "p1"]) {
-          segs.push({ lane: "B", kind: kk, block: k + 1, t0: r, t1: r + SEG_B2[kk], recompute: true });
-          r += SEG_B2[kk];
+        for (const kk of ["draft", "prelude"]) {
+          segs.push({ lane: "ssdB", kind: kk, block: k + 1, t0: ready, t1: ready + S[kk], recompute: true });
+          ready += S[kk];
         }
-        ready = r;
       }
-      events.push({ block: k, verdict: v, hit: hits[k], ship0: ready, ship1: ready + SEG_B2.ship });
+      events.push({ verdict: v, n: 2 * (k + 1), hit: hits[k], ship0: ready, ship1: ready + S.ssdShip });
+      a = ready + S.ssdShip;
+    }
+    return { segs, events, end: a };
+  }
+
+  /**
+   * RelayLoop at C = 2 with asynchronous verification and fixed roles. misses[k] is the request (0 or 1) whose
+   * prediction fails at step k, or null. The next step then verifies only the other request on GPU A, while GPU B
+   * looks ahead for that one and rebuilds the missed one in the same batch. seg.req marks work for one request only.
+   */
+  function asyncScheduleC2(misses) {
+    const segs = [], events = [];
+    let a = 0, n = 0, solo = null;             // solo: the only request ready for verification at this step
+    for (let k = 0; k < misses.length; k++) {
+      const one = solo !== null, S = one ? SEG : SEG_B2, missed = misses[k];
+      if (one && missed !== null) throw new Error("a miss on a single-request step is not modeled");
+      let v = a;
+      for (const kind of ["p2", "p3", "coda"]) {
+        segs.push({ lane: "A", kind, block: k, t0: v, t1: v + S[kind], req: solo });
+        v += S[kind];
+      }
+      let t = a;
+      for (const kind of ["review", "draft", "prelude", "p1"]) {
+        const seg = { lane: "B", kind, block: k + 1, t0: t, t1: t + (kind === "review" ? S.coda : SEG_B2[kind]), req: null };
+        if (one) {
+          segs.push({ ...seg, req: solo, speculative: true });
+          if (kind !== "review") segs.push({ ...seg, req: 1 - solo, recompute: true });
+        } else if (missed !== null) {
+          segs.push({ ...seg, req: 1 - missed, speculative: true }, { ...seg, req: missed, speculative: true, wasted: true });
+        } else {
+          segs.push({ ...seg, speculative: true });
+        }
+        t = seg.t1;
+      }
+      n += one ? 1 : 2;
+      const ready = Math.max(v, t);
+      events.push({ verdict: v, n, hit: missed === null, req: missed, ship0: ready, ship1: ready + SEG_B2.ship });
       a = ready + SEG_B2.ship;
+      solo = missed === null ? null : 1 - missed;
     }
     return { segs, events, end: a };
   }
 
   window.Schedule = {
     SEG, SEG_B2, STAGE,
-    plainSchedule, ssdSchedule, splitSchedule,
-    plainScheduleC2, ssdScheduleC2, splitScheduleC2,
+    plainSchedule, splitSchedule,
+    plainScheduleC2, ssdScheduleC2, asyncScheduleC2,
     commitsAR, commitsBlocks,
   };
 })();

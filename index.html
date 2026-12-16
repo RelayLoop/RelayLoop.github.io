@@ -4,8 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</title>
-  <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), RelayLoop achieves 1.15x-1.07x higher throughput at 2-8 concurrent requests when both DP=2 GPUs are fully busy, and 1.40x-1.52x single-request speedup—lossless and training-free.">
-  <link rel="stylesheet" href="assets/css/site.css?v=46">
+  <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), RelayLoop achieves 1.16x-1.04x higher decode throughput across 2-16 concurrent requests (1.14x-1.07x end-to-end) and 1.40x-1.52x single-request speedup, with no extra training.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://relayloop.github.io/">
+  <meta property="og:title" content="RelayLoop: start the next block before the baton arrives">
+  <meta property="og:description" content="Speculative decoding for looped transformers on two GPUs. 1.40× faster on a single request, with no training.">
+  <meta property="og:image" content="https://relayloop.github.io/assets/figures/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Four blocks with solo starts take 81 ms; overlapped as a relay they take 58 ms.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/css/site.css?v=57">
   <link rel="icon" href="assets/figures/logo.svg?v=37">
 </head>
 <body id="top">
@@ -32,8 +41,8 @@
 <div class="hero-shell">
   <header class="hero">
     <h1><span class="pn">RelayLoop</span>: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</h1>
-    <p class="lede">RelayLoop splits a looped transformer's recurrent loop across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. Under an equal 2-GPU budget against DFlash2 (DP=2), it delivers 1.15×–1.07× higher throughput at 2–8 concurrent requests and 1.40×–1.52× single-request speedup—lossless and training-free.</p>
-    <div class="authors">Linye Wei<sup>1</sup>, Yihao Liang<sup>2</sup></div>
+    <p class="lede">RelayLoop splits a looped transformer's recurrent loop across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. On the same two GPUs, against DFlash2 with one model copy on each (DP=2), it delivers 1.16×–1.04× higher decode throughput across 2–16 concurrent requests (1.14×–1.07× end-to-end) and 1.40×–1.52× single-request speedup, with no extra training.</p>
+    <div class="authors"><a href="https://linyewei526.github.io/" target="_blank" rel="noopener">Linye Wei</a><sup>1</sup>, Yihao Liang<sup>2</sup></div>
     <div class="affil"><sup>1</sup>Peking University &nbsp;·&nbsp; <sup>2</sup>Princeton University</div>
     <div class="buttons">
       <a class="btn" aria-disabled="true" href="#"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 1h6l4 4v10H4zM9 1v5h5"/></svg>Paper<span class="pill-note">Soon</span></a>
@@ -51,8 +60,8 @@
       <div class="demo-controls" id="demo-hero-controls"></div>
     </div>
     <div class="stage-caption" id="hero-caption" aria-live="polite">
-      <p><b>Two requests on two A100s.</b> DFlash2 (DP=2) runs one request per GPU (GPU A and GPU B). RelayLoop relays both requests across both GPUs; live TPS tracks per-block acceptance and finishes at 433 vs. 375 tok/s (1.15×), calibrated to measured 2-request throughput on GSM8K and MT-Bench traces.</p>
-      <p inert><b>Three-step relay between GPU B and GPU A.</b> GPU B uses a loop-1 early exit to draft and pre-run loop 1 of the next batch in parallel; on a match it hands off hidden states at loop 2, and on a miss it rebuilds from GPU A’s verified result with zero accuracy loss.</p>
+      <p><b>Two requests on two A100s.</b> DFlash2 (DP=2) puts a full copy of the model on each GPU, and each copy serves its own request. RelayLoop relays both requests across both GPUs; live TPS tracks per-block acceptance and finishes at 434 vs. 375 tok/s (1.16×), calibrated to measured 2-request throughput on GSM8K and MT-Bench traces.</p>
+      <p inert><b>One request, two GPUs.</b> The baton is the verified result: how many draft tokens were accepted and what the next token is. GPU B starts the next block from a prediction of it. If they match, the block moves to GPU A at loop 2. If not, GPU B rebuilds it.</p>
     </div>
   </div>
 </div>
@@ -77,7 +86,7 @@
         <div class="chart" id="chart-m13"></div>
       </div>
     </div>
-    <figcaption><b>Under an equal 2-GPU hardware budget against DFlash2 (DP=2), RelayLoop wins across 1–8 concurrent requests with no training and no accuracy loss.</b> (a) On a single request, DP=2 leaves GPU B idle (1.00×) and TP=2 measures 0.95–1.03×, while RelayLoop reaches 1.40× on VarLoop R=3 (2×A100), 1.38× on 2×H100, 1.47× at R=5 (2×A100), and 1.51–1.52× on NVIDIA Dory1.0-4B (R=4, 2×A100 / 2×H100). (b) Across six complete benchmarks (GSM8K, MATH-500, AIME25, HumanEval, MBPP, MT-Bench), SSD drops below DP=2 as soon as both DP=2 replicas are active (0.92× at C=2, 0.81× at C=8), whereas RelayLoop outperforms DFlash2 (DP=2) at C=1 (1.40×), C=2 (1.15×), C=4 (1.12×), and C=8 (1.07×) before DP=2 overtakes at C=16.</figcaption>
+    <figcaption><b>On the same two GPUs, RelayLoop beats DFlash2 (DP=2) at every load we tested, from 1 to 16 requests.</b> (a) With one request, DP=2 leaves a GPU idle; RelayLoop puts both to work. (b) Once both GPUs are busy, SSD falls behind DP=2. RelayLoop stays ahead, by 1.16× at 2 requests and 1.04× at 16.</figcaption>
   </figure>
 </section>
 
@@ -87,17 +96,29 @@
   <p class="hook">Why is the 4×100 m world record faster than four of Usain Bolt's best 100 m?</p>
   <p>Bolt's 9.58 s, run four times, adds up to 38.32 s. Jamaica's relay team ran 36.84 s, and only one of its four runners was Bolt<sup class="ref"><a href="#r-relay">[13]</a></sup>. The difference is the start: a solo sprinter accelerates from a standstill every time, whereas in a relay each runner after the first is already moving before the baton arrives, takes it at full speed, and runs only their own leg.</p>
   <p>Block speculative decoding on a looped transformer runs like four solo races. A lightweight drafter proposes a block of candidate tokens and the target model verifies them in one forward pass<sup class="ref"><a href="#r-dflash">[1]</a></sup>. In a looped transformer, however, that forward pass is a long sequential chain: <b>draft → pre-loop layers → looped layers (repeated <i>R</i> times) → post-loop layers + LM head</b>. Every new block waits at the starting line until the previous one finishes all <i>R</i> loops.</p>
-  <p>RelayLoop turns this sequential chain into a two-GPU relay:</p>
+  <p>That standing start is expensive here. In our A100 timing profile of TML-d24-varloop (<i>R</i> = 3), one block takes 20.2 ms, and <b>7.95 ms of it, about 39%, goes to getting up to speed</b>: drafting, the pre-loop layers, and loop 1. On the track, flying starts make the relay only about 4% faster than four Bolts. Here there is far more to win back.</p>
+  <p>RelayLoop overlaps the start of each block with the end of the previous one. When the early start is right, a block costs 12.6 ms instead of 20.2 ms. When it is wrong, that block's start has to be redone, which brings the average to 14.4 ms. That is the 1.40× speedup we measure on a single request.</p>
+  <figure class="relay-fig" id="fig-relay">
+    <div class="chart-card">
+      <div class="relay-fig-key">
+        <span><i class="start"></i>Getting up to speed: draft, pre-loop, loop 1</span>
+        <span><i class="run"></i>Loops 2–3 and final check</span>
+        <span><i class="baton"></i>Baton: the verified result</span>
+      </div>
+      <div class="relay-fig-plot"></div>
+    </div>
+    <figcaption><b>Four blocks, drawn to scale.</b> Each row is one block, or one runner. Timings come from the A100 profile for a single request; the relay is shown with every early start correct. DP=2 would also take 81 ms here, because one request can use only one of its two GPUs.</figcaption>
+  </figure>
+  <p>Think of each block as a runner, and the two GPUs as the track they share:</p>
   <div class="tbl-card">
     <div class="tbl-wrap">
       <table class="relay-map">
         <thead><tr><th>In a 4×100 m relay</th><th>In RelayLoop</th></tr></thead>
         <tbody>
-          <tr><td>Each runner runs only their own leg.</td><td>GPU B runs the drafter, the pre-loop layers, and loop iteration 1; GPU A runs loop iterations 2…<i>R</i>, the post-loop layers, and the LM head. Each GPU stores KV cache only for its own layers, and no layer is computed twice.</td></tr>
-          <tr><td>The next runner is already moving when the baton arrives.</td><td>GPU B prepares the next block while GPU A is still verifying the current one, so GPU A receives the next block with loop 1 already finished.</td></tr>
-          <tr><td>The outgoing runner takes off at a check mark.</td><td>GPU B decides what to draft next using an early exit after loop 1, which predicts how many draft tokens GPU A will accept and what the next token will be. On TML-d24-varloop, this early-exit prediction matches full verification 78% of the time.</td></tr>
-          <tr><td>The baton changes hands inside the exchange zone.</td><td>When the prediction matches (a hit), GPU B transfers ~23 KB of loop-1 hidden states to GPU A.</td></tr>
-          <tr><td>A dropped baton costs time, never the result.</td><td>When it misses, GPU B rebuilds the block from GPU A's true verification result. Speculative work writes only to a temporary shadow KV buffer, so every committed token still matches GPU A's exact full-depth greedy output.</td></tr>
+          <tr><td>A runner needs time to get up to speed.</td><td>Every block has to be drafted and run through the pre-loop layers and loop 1 before the deeper loops can begin.</td></tr>
+          <tr><td>The next runner takes off at a check mark, before the baton arrives.</td><td>An early exit after loop 1 predicts where the current block will end: how many draft tokens will be accepted and what the next token will be. The next block starts from that prediction on the other GPU.</td></tr>
+          <tr><td>The baton arrives, and the next runner is already moving.</td><td>The baton is the current block's verified result. On TML-d24-varloop it matches the prediction 78% of the time, and the next block goes straight on to loop 2.</td></tr>
+          <tr><td>A runner who left too early has to come back for the baton.</td><td>When the prediction misses, the next block is rebuilt from the verified result. Speculative state stays isolated until confirmed, so every committed token matches full-depth verification exactly.</td></tr>
         </tbody>
       </table>
     </div>
@@ -105,60 +126,65 @@
   <p style="margin-top:20px;">How many loop iterations GPU B handles is tunable: GPU B can run loops 1…<i>s</i> while GPU A finishes the rest. A simple two-stage cost model built from per-stage timings predicts latency within ~3% and selects the optimal split point <i>s</i> for each loop count <i>R</i>.</p>
   <div class="wide-breakout">
     <div class="stats">
-      <div class="stat accent"><div class="v">1.15×</div><div class="l">vs. DFlash2 (DP=2) at C=2, both GPUs busy (2×A100)</div></div>
-      <div class="stat accent"><div class="v">1.12 / 1.07×</div><div class="l">vs. DFlash2 (DP=2) at C=4 / C=8 concurrent requests</div></div>
+      <div class="stat accent"><div class="v">1.16×</div><div class="l">vs. DFlash2 (DP=2) at C=2, both GPUs busy (2×A100)</div></div>
+      <div class="stat accent"><div class="v">1.12–1.04×</div><div class="l">vs. DFlash2 (DP=2) across C=4–16 requests (1.10–1.07× total)</div></div>
       <div class="stat"><div class="v">1.40–1.52×</div><div class="l">vs. DFlash2 (DP=2) on 1 request (VarLoop / Dory-4B)</div></div>
-      <div class="stat"><div class="v">0</div><div class="l">training steps; lossless greedy accuracy</div></div>
+      <div class="stat"><div class="v">0</div><div class="l">extra training steps</div></div>
     </div>
   </div>
 </section>
 
 <section class="band reveal" id="problem">
   <p class="eyebrow">The Challenge</p>
-  <h2>Why looped models resist speculation</h2>
-  <p>Speculative decoding for looped transformers has advanced rapidly, with more than ten new methods appearing in 2026 alone. Most of them rely on three assumptions that break down on practical, production-style looped models.</p>
+  <h2>Why isn't existing speculation enough?</h2>
+  <p>Accelerating a practical looped transformer runs into a structural squeeze from both sides: <b>single-GPU loop speculation</b> cannot amortize shallow recurrence and heavy non-looped shells, while <b>standard two-GPU serving</b> still executes the recurrent loop serially on one device.</p>
 
   <div class="wide-breakout">
     <div class="bento-3">
       <div class="bento-card">
         <div class="bento-kpi">ρ = 2×</div>
-        <h3>Few loops, heavy non-looped layers</h3>
-        <p>Self-speculative methods draft with 1 loop and verify at full depth (<i>R</i> loops), so with one draft token per step their speedup is capped by the layer ratio ρ = (<i>L</i><sub>pre</sub> + <i>R</i>·<i>L</i><sub>loop</sub> + <i>L</i><sub>post</sub>) / (<i>L</i><sub>pre</sub> + <i>L</i><sub>loop</sub> + <i>L</i><sub>post</sub>). Huginn (<i>R</i> = 32, lightweight pre-/post-loop layers) has ρ ≈ 16×. TML-d24-varloop runs 12 looped layers only <i>R</i> = 3 times between 6 pre-loop and 6 post-loop layers—48 vs. 24 layers, so ρ = 2×.</p>
+        <h3>Shallow loops, heavy shells</h3>
+        <p>Self-speculative methods draft with 1 loop and verify at full depth (<i>R</i> loops), capping single-token speedup at the layer ratio ρ = (<i>L</i><sub>pre</sub> + <i>R</i>·<i>L</i><sub>loop</sub> + <i>L</i><sub>post</sub>) / (<i>L</i><sub>pre</sub> + <i>L</i><sub>loop</sub> + <i>L</i><sub>post</sub>). Unlike 32-loop Huginn (ρ ≈ 16×), production-style TML-d24-varloop runs only <i>R</i> = 3 loops of 12 layers between 6 pre-loop and 6 post-loop layers—48 vs. 24 layers, so ρ = 2×.</p>
       </div>
       <div class="bento-card">
-        <div class="bento-kpi">~21%</div>
-        <h3>Early exits are not free</h3>
-        <p>Early-exit drafting and staged verification decode tokens at intermediate loop depths. On models like Ouro, an early exit only runs the LM head. Here, an early exit must run all 6 post-loop layers plus a 201k-vocabulary LM head—about 21% of a full verification step.</p>
+        <div class="bento-kpi">~21% / 0.41×</div>
+        <h3>Costly early exits &amp; single-GPU depth pipelines</h3>
+        <p>An early exit here must run all 6 post-loop layers plus a 201k-vocab LM head (~21% of a full step), not a near-free head projection. Packing multiple loop depths onto one GPU (2DSD) compounds these intermediate readouts with heavier mixed-depth core batches, trailing plain DFlash2 from 0.87× at C=1 down to 0.41× at C=16.</p>
       </div>
       <div class="bento-card">
         <div class="bento-kpi">0.95–1.17×</div>
-        <h3>Standard two-GPU setups barely help one request</h3>
-        <p>As panel (a) shows, standard ways to use a second GPU barely lower single-request latency on this model (2×A100, same engine): data parallelism (DP=2) leaves each request on one GPU (1.00×); tensor parallelism (TP=2) measures 0.95–1.03× because small 8-token matrix multiplications and Mixture-of-Experts (MoE) layers do not halve cleanly while adding 96 all-reduces per forward pass; and Speculative Speculative Decoding (SSD)<sup class="ref"><a href="#r-ssd">[2]</a></sup>, which overlaps drafting on GPU B, gives only 1.17× at C=1—and immediately falls behind DP=2 (0.92×–0.81×) once 2–8 requests keep both GPUs busy.</p>
+        <h3>Standard 2-GPU setups keep the loop serial</h3>
+        <p>DP=2 cannot speed up one request (1.00×), and TP=2 loses its gains to 96 all-reduces per pass (0.95–1.03×). Our SSD<sup class="ref"><a href="#r-ssd">[2]</a></sup> baseline hides drafting and the pre-loop layers, 4.15 ms of the 7.95 ms start, but loop 1 still waits. It gains 1.17× on one request, then falls behind DP=2 (0.92×–0.76×) at 2–16 requests.</p>
       </div>
     </div>
   </div>
 
-  <h3>Where recent methods fall short here</h3>
+  <div class="bridge-callout">
+    <strong>What is left to win.</strong> A looped model reuses the same weights in every loop and can make an early prediction between loops. So we can <b>split the recurrent loop itself across two GPUs</b> and move loop 1 into the head start too. When the prediction is right, the whole 7.95 ms start disappears behind the previous block, with no extra training.
+  </div>
+
+  <h3>How RelayLoop differs from prior approaches</h3>
   <div class="tbl-card">
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Approach</th><th>Recent work</th><th>Assumes</th><th>On a few-loop model with heavy pre-/post-loop layers</th></tr></thead>
+        <thead><tr><th>Approach</th><th>Representative work</th><th>Key assumption</th><th>Limitation on few-loop MoE models</th></tr></thead>
         <tbody>
-          <tr><td>Shallow-loop self-drafting &amp; depth pipelines</td><td>LoopSpec<sup class="ref"><a href="#r-loopspec">[3]</a></sup>, WaveFront<sup class="ref"><a href="#r-wavefront">[4]</a></sup>, LoopFill<sup class="ref"><a href="#r-loopfill">[5]</a></sup>, Foresight-guided<sup class="ref"><a href="#r-foresight">[6]</a></sup></td><td>Many loops; near-free early exits</td><td>Capped by ρ = 2×; each early exit costs ~21% of a step; gains shrink with batch size</td></tr>
-          <tr><td>Drafters trained on early-loop hidden states</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>Per-model training budget</td><td>Requires training a separate drafter per target; LoopMax drops from 10.1× to 5.4× at 16 concurrent requests</td></tr>
-          <tr><td>Skipping early loops via fine-tuning</td><td>Late Entry<sup class="ref"><a href="#r-late">[10]</a></sup></td><td>Full fine-tuning of the target model</td><td>Exact only for the fine-tuned checkpoint; greedy decoding only</td></tr>
-          <tr><td>2D (token × depth) speculation</td><td>2DSD<sup class="ref"><a href="#r-2dsd">[11]</a></sup></td><td>Deep loops amortize tree verification overhead</td><td>On VarLoop (R=3), slower than plain DFlash2 (2.15× vs. 2.52× over AR) and drops to 1.20× at 16 requests</td></tr>
-          <tr><td>Cross-device speculative drafting</td><td>SSD<sup class="ref"><a href="#r-ssd">[2]</a></sup>, Mirror SD<sup class="ref"><a href="#r-mirror">[12]</a></sup></td><td>A slow drafter worth overlapping</td><td>Only hides drafting (~10% of step time here) and predicts verification from draft logits alone</td></tr>
+          <tr><td>Shallow-loop self-drafting &amp; depth pipelines</td><td>LoopSpec<sup class="ref"><a href="#r-loopspec">[3]</a></sup>, WaveFront<sup class="ref"><a href="#r-wavefront">[4]</a></sup>, LoopFill<sup class="ref"><a href="#r-loopfill">[5]</a></sup>, Foresight<sup class="ref"><a href="#r-foresight">[6]</a></sup></td><td>Deep loops; near-free early exits</td><td>Capped by ρ = 2×; each early exit costs ~21%; single-GPU gains fade with batch size</td></tr>
+          <tr><td>Early-loop trained drafters</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>Per-model drafter training</td><td>Requires training a separate drafter per target; single-GPU throughput tapers at high C</td></tr>
+          <tr><td>Fine-tuned loop skipping</td><td>Late Entry<sup class="ref"><a href="#r-late">[10]</a></sup></td><td>Full target fine-tuning</td><td>Tied to a fine-tuned checkpoint; modifies model weights</td></tr>
+          <tr><td>2D (token × depth) speculation</td><td>2DSD<sup class="ref"><a href="#r-2dsd">[11]</a></sup></td><td>Deep loops amortize mixed-depth core</td><td>Slower than plain DFlash2 at every concurrency (0.87× at C=1, 0.41× at C=16)</td></tr>
+          <tr><td>Cross-device speculative drafting</td><td>SSD<sup class="ref"><a href="#r-ssd">[2]</a></sup>, Mirror SD<sup class="ref"><a href="#r-mirror">[12]</a></sup></td><td>Heavy drafter worth overlapping</td><td>Hides drafting and at most the pre-loop layers; loop 1 still waits. Our SSD baseline drops to 0.92–0.76× vs. DP=2 at C=2–16</td></tr>
+          <tr class="ours"><td>Loop-split relay across 2 GPUs</td><td>RelayLoop (ours)</td><td>Variable-depth early exit</td><td>Training-free; moves drafting + loops 1…<i>s</i> off the critical path; beats DP=2 across C=1–16</td></tr>
         </tbody>
       </table>
     </div>
   </div>
-  <p class="muted" style="margin-top:16px;">Every loop-specific method above serves a single request on a single GPU, and apart from 2DSD, all were evaluated only on dense models (Ouro, Huginn, or Raven). None splits the recurrent loop across GPUs.</p>
+  <p class="muted" style="margin-top:16px;">The loop-specific methods above all run on a single GPU, and apart from 2DSD were evaluated only on dense models (Ouro, Huginn, or Raven). To our knowledge, RelayLoop is the first to pipeline the recurrent loop itself across GPUs.</p>
 </section>
 
 <section id="method" class="reveal">
   <p class="eyebrow">Architecture</p>
-  <h2>Method</h2>
+  <h2>Start before the baton arrives</h2>
   <figure class="bleed schedule-figure">
     <div class="schedule-panel">
       <div class="schedule-head">
@@ -166,35 +192,30 @@
         <div class="segmented" role="group" aria-label="Timeline detail">
           <button type="button" class="on" aria-pressed="true" data-start="0" data-end="90">Full 90 ms</button>
           <button type="button" aria-pressed="false" data-start="0" data-end="32">Handoff</button>
-          <button type="button" aria-pressed="false" data-start="30" data-end="60">Miss &amp; rebuild</button>
+          <button type="button" aria-pressed="false" data-start="28" data-end="60">Miss &amp; rebuild</button>
         </div>
       </div>
       <div class="schedule-key"></div>
-      <canvas class="demo-canvas" id="fig-schedule" aria-label="GPU schedules for DFlash2 (DP=2), SSD and RelayLoop. Down arrows mark handoffs. Up arrows return the verified result after a miss."></canvas>
+      <canvas class="demo-canvas" id="fig-schedule" aria-label="GPU schedules for DFlash2 (DP=2), SSD and RelayLoop with asynchronous verification. Down arrows mark handoffs. Up arrows return the verified result after a miss."></canvas>
       <div class="schedule-notes" aria-live="polite">
-        <p><span><b class="handoff">↓ Handoff</b> GPU B passes work to GPU A.</span> <span><b class="miss">↑ Miss</b> GPU A returns the verified result to GPU B.</span></p>
-        <p inert><b>At 15.4 ms,</b> GPU A starts batch 2 at loop 2 and finishes 4 blocks by 30.2 ms. With SSD, GPU A still runs all three loops.</p>
-        <p inert><b>At 45.65 ms,</b> GPU A flags a miss. GPU B rebuilds batch 4 in 9.45 ms and hands it back at 55.65 ms.</p>
+        <p><span><b class="handoff">↓ Handoff</b> GPU B passes work to GPU A.</span> <span><b class="miss">↑ Miss</b> GPU A returns the verified result to GPU B.</span> <span>Split bars show Req 1 on top and Req 2 below.</span></p>
+        <p inert><b>At 15.4 ms,</b> GPU A starts the next block of each request at loop 2 and has verified 4 blocks by 30.3 ms. With SSD, GPU A still runs all three loops.</p>
+        <p inert><b>At 30.3 ms,</b> Req 2 misses. GPU A goes straight on with Req 1 while GPU B rebuilds Req 2. Both are verified together again from 43.4 ms.</p>
       </div>
     </div>
-    <figcaption><b>In 90 ms, RelayLoop verifies 10 blocks, DFlash2 verifies 8 and SSD verifies 6.</b> Each step verifies one block per request. Counts are cumulative from 0 ms in all three views.</figcaption>
+    <figcaption><b>In 90 ms, RelayLoop verifies 10 blocks; DFlash2 and SSD verify 8 each.</b> An illustrative schedule built from A100 stage timings, with about one miss per five predictions. GPU roles stay fixed here; step 4 shows when they switch. Counts are cumulative from 0 ms in all three views.</figcaption>
   </figure>
 
   <div class="method-steps">
     <div class="method-step">
-      <h3><span class="num">1</span>Loop-split lookahead</h3>
-      <p>Once block X finishes loop iteration 1 on GPU B, GPU B runs an <i>early exit</i> (the post-loop layers and LM head) on X's loop-1 hidden states. This predicts the verification result: how many draft tokens GPU A will accept and what the next verified token will be. Using that prediction—and passing X's loop-1 hidden states as context to the DFlash2 drafter—GPU B drafts the next block Y and runs Y's pre-loop layers and loop 1. The entire lookahead chain executes on GPU B as one CUDA graph with no CPU synchronization, overlapping with GPU A's verification of X. Meanwhile, GPU A runs only loops 2…<i>R</i>, the post-loop layers, and the LM head, storing KV cache for those layers alone.</p>
-      <p>This design targets looped models trained to support early exits (variable-depth training). TML-d24-varloop was pretrained with 1–5 loops, so its loop-1 early exit predicts full verification accurately 78% of the time (81–85% after loop 2; 94% on Dory-4B after loop 2). By contrast, Inkling 2 Mini was trained at a fixed depth of 3 loops; its loop-1 early exit matches only 22% of the time, so splitting the loop does not pay off there.</p>
+      <h3><span class="num">1</span>Give the next block a head start</h3>
+      <p>RelayLoop cuts each block's forward pass after loop 1. While GPU A runs loops 2…<i>R</i> and the final check (<b>Final-verify</b>) on Block 1, GPU B runs an <i>early exit</i> on Block 1's loop-1 hidden states to predict how many draft tokens will be accepted and what the next token will be. It then drafts Block 2 from that prediction and runs it through loop 1.</p>
+      <p>On a hit, GPU B sends ~23 KB of hidden states and GPU A starts Block 2 at loop 2. On a miss, GPU B rebuilds Block 2 from the verified result. This works when early exits are accurate: TML-d24-varloop, pretrained with 1–5 loops, hits 78% after loop 1, while fixed-depth Inkling 2 Mini hits only 22% and does not benefit.</p>
     </div>
 
     <div class="method-step">
-      <h3><span class="num">2</span>Shadow KV cache: lossless without capping acceptance</h3>
-      <p>While preparing speculative block Y, GPU B writes KV cache entries for its pre-loop and loop-1 layers. If GPU A accepts more tokens from block X than the early exit predicted, writing Y directly into the main KV cache would overwrite valid committed tokens. Our first prototype avoided this by capping acceptance at the predicted length, which threw away valid accepted tokens whenever the early exit underestimated. RelayLoop instead gives GPU B a temporary <i>shadow KV buffer</i>: speculative tokens write only to the shadow buffer, attention reads committed tokens from the main KV cache and speculative tokens from the shadow buffer, and on a hit the staged entries are copied into the main cache. On a miss, the shadow buffer is simply ignored—no rollback needed.</p>
-    </div>
-
-    <div class="method-step">
-      <h3><span class="num">3</span>Choosing the split point</h3>
-      <p>GPU B can take the first <i>s</i> loop iterations and run its early exit at depth <i>s</i> (with <i>s</i> = 0 reducing to the SSD baseline, where GPU B stops before the loop). Deeper splits give more accurate early exits but shift more compute onto GPU B. A two-stage latency model—block time ≈ max(<i>T</i><sub>A</sub>, <i>T</i><sub>B</sub>) + miss rate × rebuild time—calibrated from R = 3 stage timings predicts seven measured configurations within ~3% and selects the optimal split point <i>s</i> for each loop count <i>R</i>:</p>
+      <h3><span class="num">2</span>How long should the head start be?</h3>
+      <p>GPU B can run more than one loop before handing over. A later split <i>s</i> predicts more accurately but gives GPU B more work; <i>s</i> = 0 stops before the loop, which is SSD. A simple cost model built from stage timings predicts seven measured configurations within ~3% and picks the best split for each loop count <i>R</i>:</p>
       <div class="tbl-card">
         <div class="tbl-wrap">
           <table>
@@ -205,9 +226,67 @@
       </div>
     </div>
 
-    <div class="method-step">
-      <h3><span class="num">4</span>Serving multiple concurrent requests</h3>
-      <p>At <i>C</i> concurrent requests, RelayLoop batches blocks from all active requests together on both GPUs. A lockstep schedule waits until every request's early-exit prediction is resolved before advancing; our asynchronous schedule verifies whichever requests are ready on each step, while GPU B simultaneously runs lookahead for those ready requests and rebuilds any requests that missed on the previous step in the same batched forward pass. Two additional optimizations further boost multi-request throughput: (1) alternating which GPU drafts and which verifies on each step to balance workload, and (2) pruning unlikely tail tokens in the final loop iteration and post-loop layers—skipping draft positions more than 2 tokens past the early-exit's predicted rejection point, which the true accepted length exceeds only 2.4% of the time.</p>
+    <div class="method-step" id="async-design">
+      <h3><span class="num">3</span>Should one fumbled baton stop every team?</h3>
+      <p>With several requests, think of several relay teams. If one fumbles its exchange, the others should not have to stop and wait. Under a lockstep schedule they do: if Req 2 misses, GPU A sits idle until Req 2 is rebuilt, even though Req 1 is ready.</p>
+      <p>With <b>asynchronous verification</b>, RelayLoop lets ready requests go. GPU A verifies Req 1 while GPU B, in one batch, drafts Req 1's next block and rebuilds Req 2. A miss delays only the request that missed, by one step.</p>
+      <figure class="rv-figure" id="fig-async">
+        <div class="rv-card">
+          <div class="rv-head">
+            <strong>Lockstep vs. Async (two requests: Req 1 &amp; Req 2)</strong>
+            <div class="segmented" role="group" aria-label="Early-exit prediction scenario"></div>
+          </div>
+          <div class="rv-legend"></div>
+          <div class="rv-canvas"></div>
+          <div class="demo-controls rv-controls">
+            <button type="button" class="play"></button>
+            <div class="scrubber-wrap">
+              <input type="range" min="0" max="100" step="any" aria-label="Timeline position for lockstep vs async">
+            </div>
+            <button type="button" class="rv-replay" aria-label="Replay lockstep vs async" title="Replay">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>
+            </button>
+          </div>
+          <p class="rv-readout" aria-live="polite"></p>
+        </div>
+        <figcaption><b>Follow Block 1 of Req 1 when Req 2 misses.</b> Color shows the stage; the number shows the block. Green marks rebuilt blocks. Across six benchmarks, async lifts decode throughput over lockstep from 398 to 424 tok/s at C = 2 (+6.5%) and from 915 to 1,047 tok/s at C = 8 (+14.4%).</figcaption>
+      </figure>
+    </div>
+
+    <div class="method-step" id="role-switching">
+      <h3><span class="num">4</span>Who runs the next leg?</h3>
+      <p>With fixed roles, GPU B may finish loop 1 of Block 2 and then wait for GPU A to finish Block 1. A relay runner already at full speed would simply keep going. RelayLoop does the same with <b>conditional role switching</b>, which checks which GPU finishes first:</p>
+      <ul>
+        <li><b>Loop 1 finishes first → Switch roles:</b> GPU B carries on into loop 2 of Block 2, and GPU A drafts the following block once it is done with Block 1.</li>
+        <li><b>Final-verify finishes first → Keep roles:</b> GPU A is already free, so it takes Block 2 from loop 2 while GPU B keeps drafting.</li>
+      </ul>
+      <figure class="rv-figure" id="fig-switch">
+        <div class="rv-card">
+          <div class="rv-head">
+            <strong>Who runs Loop 2?</strong>
+            <div class="segmented rv-jumps" role="group" aria-label="Jump to role-switching decision">
+              <button type="button" class="on" aria-pressed="true" data-turn="all">Full replay</button>
+              <button type="button" aria-pressed="false" data-turn="0">Block 2 · Switch</button>
+              <button type="button" aria-pressed="false" data-turn="1">Block 3 · Keep</button>
+              <button type="button" aria-pressed="false" data-turn="2">Block 4 · Switch</button>
+            </div>
+          </div>
+          <div class="rv-legend"></div>
+          <div class="rv-canvas"></div>
+          <div class="demo-controls rv-controls">
+            <button type="button" class="play"></button>
+            <div class="scrubber-wrap">
+              <input type="range" min="0" max="100" step="any" aria-label="Timeline position for conditional role switching">
+            </div>
+            <button type="button" class="rv-replay" aria-label="Replay role switching" title="Replay">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>
+            </button>
+          </div>
+          <p class="rv-readout" aria-live="polite"></p>
+        </div>
+        <figcaption><b>Compare the two dashed edges at every handoff.</b> Click any pill above (or a badge on the timeline) to jump straight to that decision. Switching overlaps loop 2 of the next block with final-verify of the previous block; keeping roles filters misses before loop 2 when the verifier finishes first.</figcaption>
+      </figure>
+      <p>After a switch, loop 2 runs before Block 1's result is in. Any request whose prediction turns out wrong is dropped before loop 3 and rebuilt.</p>
     </div>
   </div>
 </section>
@@ -220,7 +299,7 @@
   <h3>Multi-request concurrency (equal 2-GPU budget vs. DFlash2 DP=2)</h3>
   <p>The fairest test of a two-GPU serving method is against two independent data-parallel replicas (DP=2) when both GPUs are actively serving requests. We evaluated six complete benchmarks—GSM8K, MATH-500, AIME25, HumanEval, MBPP, and MT-Bench—generating until end-of-sequence (EOS) or 1,024 new tokens across 1–16 concurrent requests on 2×A100. Single-GPU baselines (AR, DFlash2, 2DSD) run as two independent DP=2 replicas whenever C ≥ 2, keeping hardware identical at two GPUs across all methods. Relative throughput vs. DFlash2 (DP=2) is plotted in <a href="#teaser">panel (b)</a> above; aggregate decode throughput in tok/s (equal-weight mean across the six benchmarks) is listed below:</p>
   <div class="tbl-card"><div class="tbl-wrap"><table id="tbl-m13"></table></div></div>
-  <p style="margin-top:18px;"><b>Why DFlash2 (DP=2) scales so strongly at C = 16 on this sparse MoE model.</b> TML-d24-varloop activates 8 of 128 experts per token. Under autoregressive decoding (AR), a single request loads at most 8 experts per step (13.6 ms), whereas 8 requests per GPU (C = 16 under DP = 2) route 8 independent tokens across roughly 50 distinct experts—multiplying MoE weight reads and more than doubling step latency to 29.3 ms (2.16×). DFlash2 already verifies 8 tokens per request at batch size 1 (20.3 ms, 1.50× AR), paying much of that multi-expert memory-bandwidth cost up front. At 8 requests per GPU (64 tokens), nearly all 128 experts are already loaded and additional tokens reuse those weights, so step latency grows by only 1.89× to 38.4 ms (1.31× AR). Because accepted length stays steady (~3.8 tokens/round), DFlash2's speedup over AR rises from 2.54× at 1 request to 2.94× at 16 requests, allowing two independent DP = 2 replicas to overtake RelayLoop's cross-GPU pipeline at C = 16.</p>
+  <p style="margin-top:18px;"><b>Why the margin narrows at C = 16 on this sparse MoE model.</b> TML-d24-varloop activates 8 of 128 experts per token. Under autoregressive decoding (AR), a single request loads at most 8 experts per step (13.6 ms), whereas 8 requests per GPU (C = 16 under DP = 2) route 8 independent tokens across roughly 50 distinct experts—multiplying MoE weight reads and more than doubling step latency to 29.3 ms (2.16×). DFlash2 already verifies 8 tokens per request at batch size 1 (20.3 ms, 1.50× AR), paying much of that multi-expert memory-bandwidth cost up front. At 8 requests per GPU (64 tokens), nearly all 128 experts are already loaded and additional tokens reuse those weights, so step latency grows by only 1.89× to 38.4 ms (1.31× AR). Because accepted length stays steady (~3.8 tokens/round), DFlash2's decode speedup over AR rises from 2.54× at 1 request to 2.94× at 16 requests. RelayLoop still outperforms DFlash2 (DP = 2) on all six benchmarks at C = 16, averaging 1,664 vs. 1,603 tok/s (1.04×) in full-concurrency decode and 1,162 vs. 1,086 tok/s (1.07×) in end-to-end total throughput (including prefill, refills, and tail drain).</p>
 
   <h3>Single-request latency (same 2-GPU budget)</h3>
   <div class="tbl-card">
@@ -233,25 +312,9 @@
   </div>
   <p class="muted">TML-d24-varloop (6 pre-loop, 12 looped × R = 3, 6 post-loop layers; 8 of 128 experts active per token), 2×A100, 40 prompts × 512 new tokens. RelayLoop beats DFlash2 (DP=2) on all 40 prompts (at least 1.11×), averaging 1.48× on GSM8K, 1.39× on MATH-500, 1.37× on HumanEval, and 1.38× on MT-Bench. On 2×H100 it reaches 1.38× (95% CI: 1.32–1.46) over DFlash2 (DP=2), and on NVIDIA Dory1.0-4B (R=4) it reaches 1.51× on 2×A100 and 1.52× on 2×H100.</p>
 
-  <h3>Output quality</h3>
-  <p>To verify that speculative execution does not degrade output quality, we ran every method at 16 concurrent requests on 2×A100 across 20 prompts from each of seven benchmarks (seed 42), using identical inputs and greedy decoding up to EOS or 1,024 new tokens. Accuracy is scored on the six benchmarks with reference answers; MT-Bench uses first-turn outputs without a judge and is included only in the token-agreement columns.</p>
-  <div class="tbl-card">
-    <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>Method</th><th class="n">Accuracy</th><th class="n">Same pass/fail as AR</th><th class="n">Token agreement</th><th class="n">Exact match</th><th class="n">Shared prefix / AR length</th></tr></thead>
-        <tbody id="tbl-acc"></tbody>
-      </table>
-    </div>
-  </div>
-  <p class="muted">Accuracy and pass/fail agreement: equal-weight mean over six graded benchmarks. The other three columns: equal-weight mean over all seven. Each benchmark averages its 20 prompts first.</p>
-  <p style="margin-top:18px;"><b>Accuracy is unchanged.</b> Every method scores between 51.7% and 55.8%, with RelayLoop at 53.3% compared to 51.7% for AR. Across 120 graded prompts, a single problem is worth 0.8 percentage points: the largest difference from AR (4.2 points) is just five problems, and every method flips 6–10 prompts in both directions, well within noise. RelayLoop agrees with AR's pass/fail outcome on 91.7% of prompts, matching all speculative baselines (90.8–95.0%).</p>
-  <p><b>No batched speculative method matches AR token-for-token in bf16, including plain block SD.</b> Block speculative decoding is mathematically lossless in full precision, yet only 4.3% of its outputs match AR bit-for-bit here, with an average shared prefix of 18.0% of the AR length. In bf16, verifying 8 tokens at once and batching 16 requests slightly changes floating-point rounding; once a near-tie between two top logits flips, the generated trajectories diverge. RelayLoop sits in the exact same band as DFlash2 on all three agreement metrics (19.6% shared prefix vs. 18.0%, 5.0% exact match vs. 4.3%), confirming that splitting the loop introduces no extra divergence.</p>
-
   <h3>Limitations</h3>
   <ul class="limit-list">
     <li>Requires a looped model that supports accurate early exits (e.g., trained with variable loop counts). Fixed-depth models like Inkling 2 Mini have low early-exit accuracy and do not benefit.</li>
-    <li>Optimizes latency over peak throughput at high concurrency: once a node serves 16 or more concurrent requests, two independent DP=2 replicas deliver higher aggregate throughput.</li>
-    <li>Mathematically lossless in exact arithmetic, though bf16 batching introduces minor floating-point rounding drift relative to AR—identical to standard speculative decoding, with no loss in task accuracy.</li>
     <li>Currently evaluated with greedy decoding only; extending to stochastic sampling (e.g., with fixed per-position random seeds) is left for future work. All timings come from our own compiled engine; the official 2DSD vLLM branch has not been benchmarked directly.</li>
   </ul>
 </section>
@@ -263,13 +326,13 @@
     <li id="r-dflash">DFlash2 block drafter for Inkling 2 Mini; 2DSD varloop DFlash-2 drafter (minseo25/2dsd-inkling-2-mini-varloop-dflash2-drafter).</li>
     <li id="r-ssd">Kumar, Dao, May. Speculative Speculative Decoding. ICLR 2026. arXiv:2603.03251.</li>
     <li id="r-loopspec">LoopSpec: Pipelined Self-Speculative Decoding for Looped Transformers. arXiv:2609.17184.</li>
-    <li id="r-wavefront">WaveFront Decoding. arXiv:2609.23033.</li>
+    <li id="r-wavefront">WaveFront Decoding: Parallelized Self-Speculative Decoding for Looped Language Models. arXiv:2609.23033.</li>
     <li id="r-loopfill">LoopFill: Pipelined Multi-Token Speculative Decoding for Looped Transformers. arXiv:2611.19649.</li>
     <li id="r-foresight">Meet the Future Halfway: Foresight-Guided Speculative Decoding for Looped Transformers. arXiv:2611.40037.</li>
     <li id="r-loopahead">LoopAhead: Speculating Ahead for Faster Decoding in Looped Language Models. arXiv:2610.21594.</li>
     <li id="r-loopmax">LoopMax: Aggressive Speculative Decoding for Looped Transformers. arXiv:2612.11533.</li>
-    <li id="r-floodgates">Floodgates. arXiv:2611.33896.</li>
-    <li id="r-late">Late Entry and Wake Verification. arXiv:2611.24576.</li>
+    <li id="r-floodgates">Looped Models are Fast Multi-Token Predictors (Floodgates). arXiv:2611.33896.</li>
+    <li id="r-late">Late Entry in Looped Language Models. arXiv:2611.24576.</li>
     <li id="r-2dsd">2DSD: two-dimensional (token × depth) speculative decoding, SqueezeAILab, vLLM branch on GitHub.</li>
     <li id="r-mirror">Mirror Speculative Decoding: Breaking the Serial Barrier in LLM Inference. arXiv:2510.13161.</li>
     <li id="r-relay">World Athletics. Men's 4×100 m relay world record, 36.84 s, Jamaica (Carter, Frater, Blake, Bolt), London, 11 August 2012. Men's 100 m world record, 9.58 s, Usain Bolt, Berlin, 16 August 2009.</li>
@@ -309,12 +372,13 @@
   </div>
 </footer>
 
-<script src="assets/data/demo.js?v=37"></script>
-<script src="assets/js/results.js?v=37"></script>
-<script src="assets/js/schedule.js?v=42"></script>
-<script src="assets/js/demo.js?v=44"></script>
-<script src="assets/js/walkthrough.js?v=42"></script>
-<script src="assets/js/charts.js?v=37"></script>
-<script src="assets/js/page.js?v=42"></script>
+<script src="assets/data/demo.js?v=47"></script>
+<script src="assets/js/results.js?v=48"></script>
+<script src="assets/js/schedule.js?v=51"></script>
+<script src="assets/js/demo.js?v=53"></script>
+<script src="assets/js/walkthrough.js?v=46"></script>
+<script src="assets/js/charts.js?v=47"></script>
+<script src="assets/js/relay-viz.js?v=54"></script>
+<script src="assets/js/page.js?v=52"></script>
 </body>
 </html>

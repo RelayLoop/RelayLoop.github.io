@@ -18,16 +18,25 @@
     text: "#424245",            // TEXT
     ink2: "#6e6e73",            // MUTED
     ink3: "#8e929b",            // SLATE
-    ours: "#4c86f2",            // Blue ramp mid (Loop & RelayLoop)
+    ours: "#3b79ee",            // Brand Blue (RelayLoop & Loop 2)
     oursDeep: "#1b5bbf",        // DEEP
     plain: "#e46361",           // WARN (soft coral)
     ar: "#8e96a8",              // Cool slate (DFlash2 DP=2)
     accent: "#1b5bbf",
-    draft: "#58a85a",           // GREEN (DFlash2 drafter)
-    prelude: "#7ccbff",         // Blue ramp light (Bright Sky Pre-loop)
-    preludeInk: "#0a345c",
-    coda: "#123278",            // Blue ramp deep (Deep Navy Post-loop + head)
-    review: "#eb8f44",          // ORANGE (Early exit)
+    draft: "#cdc8f6",           // Lavender (drafter)
+    draftInk: "#312a6b",
+    prelude: "#9d95e8",         // Violet (Pre-loop)
+    preludeInk: "#ffffff",
+    p1: "#a5c8fb",              // Blue ramp 1 (Loop 1)
+    p1Ink: "#123463",
+    p2: "#5b92f3",              // Blue ramp 2 (Loop 2)
+    p3: "#345fc9",              // Blue ramp 3 (Loop 3)
+    coda: "#f0a05f",            // Apricot (Post-loop / final verify)
+    review: "#fad09c",          // Light apricot (Early exit)
+    reviewInk: "#5a340a",
+    rebuilt: "#93d3ab",         // Sage (stages redone after a miss)
+    rebuiltInk: "#17482c",
+    discarded: "#cdd2db",       // Cool gray (speculative work dropped on a miss)
     ssd: "#2ca0a8",             // TEAL (SSD baseline only)
     hitBg: "#e3f5eb",           // OK_SOFT
     hitInk: "#227948",          // OK_DEEP
@@ -52,16 +61,25 @@
     text: "#d1d1d6",
     ink2: "#9898a0",
     ink3: "#7d7d86",
-    ours: "#5898ff",            // Blue ramp mid (Loop & RelayLoop)
+    ours: "#4c8bff",            // Brand Blue (RelayLoop & Loop 2)
     oursDeep: "#7cb0ff",
     plain: "#ee7774",
     ar: "#6d7587",
     accent: "#7cb0ff",
-    draft: "#68be6a",           // GREEN (DFlash2 drafter)
-    prelude: "#82d0ff",         // Blue ramp light (Bright Sky Pre-loop)
-    preludeInk: "#092746",
-    coda: "#1b418f",            // Blue ramp deep (Deep Navy Post-loop + head)
-    review: "#f0a060",          // ORANGE (Early exit)
+    draft: "#bdb7f0",           // Lavender (drafter)
+    draftInk: "#231d52",
+    prelude: "#8981d8",         // Violet (Pre-loop)
+    preludeInk: "#ffffff",
+    p1: "#9cc2fa",              // Blue ramp 1 (Loop 1)
+    p1Ink: "#0e2a52",
+    p2: "#5a90f2",              // Blue ramp 2 (Loop 2)
+    p3: "#3a62c4",              // Blue ramp 3 (Loop 3)
+    coda: "#e39555",            // Apricot (Post-loop / final verify)
+    review: "#f3c790",          // Light apricot (Early exit)
+    reviewInk: "#47290a",
+    rebuilt: "#86c99f",         // Sage (stages redone after a miss)
+    rebuiltInk: "#123a23",
+    discarded: "#4b505c",       // Cool gray (speculative work dropped on a miss)
     ssd: "#3fb8c0",             // TEAL (SSD baseline only)
     hitBg: "rgba(78, 194, 126, 0.16)",
     hitInk: "#6bd696",
@@ -89,7 +107,10 @@
   const MIN_TEXT = 10;
   const RACE_LEAD = 0.8;
   const SLOW = 1 / 16;          // 16× slow motion for the two concurrent requests
-  const SCHED_HITS = [true, true, false, true, true, true, true];
+  const WALK_HITS = [true, true, false, true];
+  // About one miss per five verdicts in both schedules, close to the measured 78% hit rate.
+  const SSD_HITS = [true, false, false, true, true];
+  const ASYNC_MISSES = [null, 1, null, 0, null, null, null];
   const SCHED_SPAN = 90;
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -155,7 +176,7 @@
       // Render the schedule figure at 1:1 CSS pixels so typography matches HTML controls and SVG charts.
       this.viewWidth = this.figure ? Math.max(330, pixelWidth) : this.compact ? Math.max(360, pixelWidth) : W;
       this.scale = w / this.viewWidth;
-      this.viewHeight = this.figure ? 412 : this.compact ? 555 : H;
+      this.viewHeight = this.figure ? 436 : this.compact ? 555 : H;
       this.canvas.height = Math.round(this.scale * this.viewHeight);
       this.render(this.t);
     }
@@ -254,23 +275,6 @@
       ctx.restore();
     }
 
-    _hatch(x, y, w, h, color, r = 0) {
-      const ctx = this.ctx;
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      ctx.clip();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.5;
-      for (let i = -h; i < w + h; i += 7) {
-        ctx.beginPath();
-        ctx.moveTo(x + i, y + h);
-        ctx.lineTo(x + i + h, y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
     _logo(x, y, s) {
       const ctx = this.ctx, C = this.C;
       const scale = s / 64;
@@ -331,7 +335,7 @@
       const r1Pieces = d.pieces, r1Rounds = d.rounds;
       const r2Pieces = d.req2.pieces, r2Rounds = d.req2.rounds;
       const n1 = r1Pieces.length, n2 = r2Pieces.length, nTot = n1 + n2;
-      const c2 = d.c2_tok_s || { dp2: 374.69, ours: 432.51 };
+      const c2 = d.c2_tok_s || { dp2: 374.69, ours: 434.18 };
 
       // Count active rounds needed for each request to finish its displayed output
       const countRounds = (rounds, n) => {
@@ -345,7 +349,7 @@
 
       // Calibrate per-round durations directly to measured M13 2×A100 C=2 equal-weight throughput (tok/s):
       //   DFlash2 (DP=2): 374.69 tok/s (1.00×) — GPU A serves Req 1, GPU B serves Req 2
-      //   RelayLoop:      432.51 tok/s (1.15×) — GPU B & GPU A relay the loop across both requests
+      //   RelayLoop:      434.18 tok/s (1.16×) — GPU B & GPU A relay the loop across both requests
       const dp2TotalMs = (nTot / c2.dp2) * 1000;
       const oursTotalMs = (nTot / c2.ours) * 1000;
 
@@ -376,7 +380,7 @@
         },
         {
           key: "ours", name: "RelayLoop", hw: "Both GPUs per request",
-          tags: ["GPU A↔B", "GPU A↔B"], color: this.C.ours, ratio: "1.15×",
+          tags: ["GPU A↔B", "GPU A↔B"], color: this.C.ours, ratio: "1.16×",
           commits1: S.commitsBlocks(r1Rounds, n1, oursStep),
           commits2: S.commitsBlocks(r2Rounds, n2, oursStep),
         },
@@ -564,16 +568,20 @@
     // ---------------------------------------------------------------- schedule (C = 2 concurrent requests on 2 × A100)
     _prepareSchedule() {
       this.plainSched = this.S.plainScheduleC2(5);
-      this.ssdSched = this.S.ssdScheduleC2(SCHED_HITS);
-      this.splitSched = this.S.splitScheduleC2(SCHED_HITS);
+      this.ssdSched = this.S.ssdScheduleC2(SSD_HITS);
+      this.asyncSched = this.S.asyncScheduleC2(ASYNC_MISSES);
+      this.walkSched = this.S.splitSchedule(WALK_HITS);   // the hero walkthrough follows one request
     }
 
     _stageColor(kind) {
       const C = this.C;
-      if (kind === "draft") return { color: C.draft, ink: "#ffffff" };
+      if (kind === "draft") return { color: C.draft, ink: C.draftInk };
       if (kind === "prelude") return { color: C.prelude, ink: C.preludeInk };
+      if (kind === "p1") return { color: C.p1, ink: C.p1Ink };
+      if (kind === "p2") return { color: C.p2, ink: "#ffffff" };
+      if (kind === "p3") return { color: C.p3, ink: "#ffffff" };
       if (kind === "coda") return { color: C.coda, ink: "#ffffff" };
-      if (kind === "review") return { color: C.review, ink: "#ffffff" };
+      if (kind === "review") return { color: C.review, ink: C.reviewInk };
       return { color: C.ours, ink: "#ffffff" };
     }
 
@@ -617,11 +625,11 @@
       const head = this.figure ? end : SCHED_SPAN * clamp((t - 1.2) / (len - 4.2), 0, 1);
       const groups = [
         ["DFlash2 (DP=2)", "One request per GPU", this.plainSched, "dp0", "dp1", C.ink],
-        ["SSD", "GPU B drafts · GPU A runs all 3 loops (2 reqs/batch)", this.ssdSched, "ssdB", "ssdA", C.ssd],
-        ["RelayLoop", "GPU B runs loop 1 · GPU A finishes loops 2–3 (2 reqs/batch)", this.splitSched, "B", "A", C.oursDeep],
+        ["SSD", "GPU B drafts and runs pre-loop · GPU A runs all 3 loops", this.ssdSched, "ssdB", "ssdA", C.ssd],
+        ["RelayLoop", "GPU B also runs loop 1 · split bars: Req 1 on top, Req 2 below", this.asyncSched, "B", "A", C.oursDeep],
       ];
-      const labels = { draft: "Draft", prelude: "Pre", review: "Exit", p1: "L1", p2: "L2", p3: "L3", coda: "Post" };
-      const rowH = 22, gap = 18;
+      const labels = { draft: "Draft", prelude: "Pre", review: "Exit", p1: "L1", p2: "L2", p3: "L3", coda: "Final" };
+      const gap = 18;
 
       // Smoothly crossfade tick densities during zoom so axes never flash or pop.
       const fineAlpha = clamp((px - 13) / 7, 0, 1);
@@ -647,8 +655,10 @@
 
       groups.forEach(([name, description, schedule, upper, lower, color], i) => {
         const top = 30 + i * 128;
+        const ours = upper === "B";
+        const rowH = ours ? 34 : 22;
         const yB = top + 25, yA = yB + rowH + gap;
-        const count = schedule.events.filter(e => e.verdict <= head).length * 2;
+        const count = schedule.events.findLast(e => e.verdict <= head)?.n ?? 0;
         const total = `${count} blocks`;
         const labelW = this._text(name, pad, top + 12, { size: narrow ? 14 : 15, weight: 600, font: FONT_DISPLAY, color });
         const totalW = this._text(total, x1, top + 12, { size: narrow ? 13 : 13.5, weight: 600, align: "right", color });
@@ -665,26 +675,25 @@
             const w = x(Math.min(head, seg.t1)) - left;
             const inset = Math.min(w * 0.08, 0.85);
             const r = Math.min(5, w / 4);
-            const st = this._stageColor(seg.kind);
+            // Work for a single request takes half of the row.
+            const half = seg.req === 0 || seg.req === 1;
+            const h = half ? rowH / 2 - 1 : rowH;
+            const sy = seg.req === 1 ? y + rowH / 2 + 1 : y;
+            // Dropped work turns gray once the miss is known; redone work is green.
+            const dropped = seg.wasted && schedule.events[seg.block - 1].verdict <= head;
+            const st = dropped ? { color: C.discarded, ink: C.text }
+              : seg.recompute ? { color: C.rebuilt, ink: C.rebuiltInk }
+              : this._stageColor(seg.kind);
             ctx.save();
-            const faded = seg.wasted && schedule.events[seg.block - 1].verdict <= head;
-            if (faded) ctx.globalAlpha *= 0.28;
-            this._round(left + inset, y, w - inset * 2, rowH, r, st.color);
-            if (seg.recompute) this._hatch(left + inset, y, w - inset * 2, rowH, "rgba(255,255,255,0.28)", r);
+            this._round(left + inset, sy, w - inset * 2, h, r, st.color);
             const label = labels[seg.kind];
             ctx.font = `600 11px ${FONT_SANS}`;
             const labelW = ctx.measureText(label).width;
             const labelAlpha = clamp((w - labelW - 6) / 14, 0, 1);
             if (labelAlpha > 0.03) {
-              if (faded) ctx.globalAlpha /= 0.28;
               ctx.globalAlpha *= labelAlpha;
-              if (seg.recompute && st.ink === "#ffffff") {
-                ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
-                ctx.shadowBlur = 2.5;
-                ctx.shadowOffsetY = 0.5;
-              }
-              this._text(label, left + w / 2, y + rowH / 2 + 0.5, {
-                size: 11, weight: 600, align: "center", base: "middle", color: faded ? C.text : st.ink,
+              this._text(label, left + w / 2, sy + h / 2 + 0.5, {
+                size: 11, weight: 600, align: "center", base: "middle", color: st.ink,
               });
             }
             ctx.restore();
@@ -703,27 +712,29 @@
         for (const [k, ev] of schedule.events.entries()) {
           if (ev.verdict >= start && ev.verdict <= head) {
             const vx = x(ev.verdict);
-            this._commitTick(vx, yA + rowH + 1, String((k + 1) * 2));
+            this._commitTick(vx, yA + rowH + 1, String(ev.n));
             if (ev.hit === false) {
-              this._transfer(vx, yA - 3, yB + rowH + 3, C.missInk);
+              // With async the next handoff follows right after a miss, so keep the two arrows apart.
+              const mx = ours ? vx - 6 : vx;
+              this._transfer(mx, yA - 3, yB + rowH + 3, C.missInk);
               const previous = schedule.events[k - 1];
               const gapPx = previous ? (ev.verdict - previous.ship1) * px : 999;
               const missAlpha = clamp((gapPx - 34) / 18, 0, 1);
               if (missAlpha > 0.03) {
                 ctx.save();
                 ctx.globalAlpha *= missAlpha;
-                this._text("Miss", vx - 8, yA - 5, { size: 11, align: "right", weight: 600, color: C.missInk });
+                this._text(ours && !narrow ? `Req ${ev.req + 1} misses` : "Miss", mx - 8, yA - 5, { size: 11, align: "right", weight: 600, color: C.missInk });
                 ctx.restore();
               }
             }
           }
           if (ev.ship1 >= start && ev.ship1 <= head) {
             const ready = schedule.segs.find(s => s.lane === upper && s.block === k + 1 &&
-              s.kind === (upper === "B" ? "p1" : "draft") && !s.wasted);
+              s.kind === (ours ? "p1" : "prelude") && !s.wasted);
             const from = Math.max(x0, x(ready.t1));
             const to = x(ev.ship1);
             const bend = yB + rowH + 6;
-            if (to - from > 8) {
+            if (to - from > 8 && !(ours && ev.hit === false)) {
               ctx.beginPath();
               ctx.moveTo(from - 2, yB + rowH + 1);
               ctx.lineTo(from - 2, bend);
@@ -738,8 +749,8 @@
             }
           }
           if (upper === "ssdB") {
-            const draft = schedule.segs.find(s => s.lane === upper && s.speculative && s.block === k + 1);
-            const from = x(Math.max(start, draft.t1)), to = x(Math.min(head, ev.verdict));
+            const last = schedule.segs.findLast(s => s.lane === upper && s.speculative && s.block === k + 1);
+            const from = x(Math.max(start, last.t1)), to = x(Math.min(head, ev.verdict));
             const idleAlpha = clamp((to - from - 32) / 20, 0, 1);
             if (idleAlpha > 0.03) {
               ctx.save();
@@ -792,7 +803,7 @@
 
       this._logo(W / 2 - 48, 184, 96);
       this._text("RelayLoop", W / 2, 340, { size: 64, weight: 600, font: FONT_DISPLAY, align: "center" });
-      this._text("Outperforms DFlash2 (DP=2) on equal 2-GPU hardware across 1–8 requests, with no training.", W / 2, 394,
+      this._text("Outperforms DFlash2 (DP=2) on equal 2-GPU hardware across 1–16 requests, with no training.", W / 2, 394,
         { size: 22, color: C.ink2, align: "center", font: FONT_DISPLAY });
       this._text("relayloop.github.io", W / 2, 452, { size: 18, weight: 500, color: C.accent, align: "center" });
     }

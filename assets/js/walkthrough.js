@@ -2,23 +2,23 @@
 (function () {
   const steps = [
     {
-      start: 0, label: "Overlap", title: "Start the next batch early",
-      detail: "GPU B uses an early prediction to start batch 2 while GPU A verifies batch 1. Each batch contains one block per request.",
+      start: 0, mode: "Overlap", label: "Take off early", title: "Start before the baton arrives",
+      detail: "GPU A is still verifying block 1. GPU B predicts where block 1 will end and gets block 2 up to speed.",
     },
     {
-      start: 7.5, label: "Handoff", title: "GPU A picks up at loop 2",
-      detail: "The prediction matches GPU A’s result. GPU B passes batch 2 to GPU A with loop 1 already complete.",
+      start: 7.5, mode: "Handoff", label: "Take the baton", title: "Block 2 is already moving",
+      detail: "The baton is GPU A’s verified result for block 1. It matches the prediction, so block 2 goes straight on to loop 2.",
     },
     {
-      start: 14.5, label: "Recovery", title: "When a prediction misses",
-      detail: "GPU A’s result for batch 3 differs from the prediction. GPU B uses the verified result to rebuild batch 4.",
+      start: 14.5, mode: "Recovery", label: "Come back", title: "Left too early? Come back for the baton",
+      detail: "The verified result for block 3 differs from the prediction, so GPU B rebuilds block 4 from it.",
     },
   ];
 
   const chip = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true">
     <rect x="4" y="4" width="16" height="16" rx="4"/><rect x="8" y="8" width="8" height="8" rx="1.6"/>
     <path d="M8 2v2m4-2v2m4-2v2M8 20v2m4-2v2m4-2v2M2 8h2m-2 4h2m-2 4h2M20 8h2m-2 4h2m-2 4h2"/></svg>`;
-  const labels = { review: "Early exit", draft: "Draft", prelude: "Pre-loop", p1: "Loop 1", p2: "Loop 2", p3: "Loop 3", coda: "Post-loop" };
+  const labels = { review: "Early exit", draft: "Draft", prelude: "Pre-loop", p1: "Loop 1", p2: "Loop 2", p3: "Loop 3", coda: "Final-verify" };
   const clamp = x => Math.min(1, Math.max(0, x));
 
   function gpu(lane, stages) {
@@ -37,12 +37,12 @@
   window.createWalkthrough = function (demo, root) {
     const scene = demo.scenes.find(s => s.id === "schedule");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    // Keep the outgoing GPU lanes intact while the next batch fades into place.
+    // Keep the outgoing GPU lanes intact while the next block fades into place.
     const states = [
       { step: 0, status: "In parallel", transfer: "", left: "Look ahead", right: "Verify" },
-      { step: 1, status: "Match", transfer: "Batch 2", left: "Ready to send", right: "Verified" },
-      { step: 1, status: "Match", transfer: "Batch 2", left: "Look ahead", right: "Verify" },
-      { step: 2, status: "Miss", transfer: "Correct result", left: "Rebuild", right: "Verified" },
+      { step: 1, status: "Match", transfer: "Block 2", left: "Up to speed", right: "Verified" },
+      { step: 1, status: "Match", transfer: "Block 2", left: "Look ahead", right: "Verify" },
+      { step: 2, status: "Miss", transfer: "Baton", left: "Rebuild", right: "Verified" },
     ];
     root.innerHTML = `
       <div class="relay-steps" role="group" aria-label="How it works">
@@ -54,7 +54,7 @@
       <div class="relay-frames">
         ${states.map(s => `<div class="relay-flow" inert>
           ${gpu("B", ["review", "draft", "prelude", "p1"])}
-          <div class="relay-link" data-mode="${steps[s.step].label}">
+          <div class="relay-link" data-mode="${steps[s.step].mode}">
             <b>${s.status}</b>
             <div class="relay-arrow" aria-hidden="true"><i></i></div>
             <span>${s.transfer}</span>
@@ -65,14 +65,14 @@
 
     const buttons = [...root.querySelectorAll("button")];
     const captions = [...root.querySelectorAll(".relay-copy > div")];
-    const { events, segs } = demo.splitSched;
+    const { events, segs } = demo.walkSched;
     const first = events[0], miss = events.find(e => !e.hit);
     const frames = [...root.querySelectorAll(".relay-flow")].map((el, i) => {
       const event = [first, first, events[1], miss][i];
-      const batch = event.block + 1;
+      const block = event.block + 1;
       const devices = el.querySelectorAll(".relay-gpu");
-      devices[0].querySelector("span").textContent = "Batch " + (batch + 1);
-      devices[1].querySelector("span").textContent = "Batch " + batch;
+      devices[0].querySelector("span").textContent = "Block " + (block + 1);
+      devices[1].querySelector("span").textContent = "Block " + block;
       devices[0].querySelector("strong").textContent = states[i].left;
       devices[1].querySelector("strong").textContent = states[i].right;
       const tracks = [...el.querySelectorAll(".relay-stage")].map(row => {
@@ -84,7 +84,7 @@
         const rebuild = event === miss && lane === "B" && !discard;
         const segment = segs.find(s => s.lane === lane && s.block === block &&
           s.kind === kind && !!s.recompute === rebuild);
-        return { row, segment, fill: row.querySelector("i") };
+        return { row, segment, discard, fill: row.querySelector("i") };
       });
       return { el, tracks, dot: el.querySelector(".relay-arrow i") };
     });
@@ -116,15 +116,16 @@
       }
       if (palette !== demo.C) {
         palette = demo.C;
-        for (const f of frames) for (const { fill, segment } of f.tracks) {
-          fill.style.backgroundColor = demo._stageColor(segment.kind).color;
+        for (const f of frames) for (const { fill, segment, discard } of f.tracks) {
+          fill.style.backgroundColor = discard ? palette.discarded
+            : segment.recompute ? palette.rebuilt : demo._stageColor(segment.kind).color;
         }
       }
       const { dot, tracks } = frame;
       // Stretch the short transfer so the handoff can be followed at reading speed.
       const transfer = clamp((p - 0.1) / (recovery ? 0.22 : 0.4));
       const travel = transfer * transfer * (3 - 2 * transfer);
-      // Leave time for the incoming labels to settle and the completed batch to register.
+      // Leave time for the incoming labels to settle and the completed block to register.
       const ms = index === 0 ? first.verdict * clamp((p - 0.1) / 0.8)
         : recovery ? miss.verdict + (miss.ship0 - miss.verdict) * clamp((p - 0.32) / 0.58)
         : first.ship1 + (events[1].verdict - first.ship1) * clamp((p - 0.56) / 0.38);

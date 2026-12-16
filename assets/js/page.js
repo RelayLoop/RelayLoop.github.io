@@ -151,8 +151,8 @@
     figure.focusSchedule(+button.dataset.start, +button.dataset.end);
   }));
   const stages = [
-    ["Draft", "draft"], ["Pre-loop", "prelude"], ["Loop", "ours"], ["Post-loop", "coda"],
-    ["Early exit", "review"], ["Discarded", "ours"], ["Rebuilt", "ours"],
+    ["Draft", "draft"], ["Pre-loop", "prelude"], ["Loop 1", "p1"], ["Loop 2", "p2"], ["Loop 3", "p3"],
+    ["Early exit", "review"], ["Final-verify", "coda"], ["Discarded", "discarded"], ["Rebuilt", "rebuilt"],
   ];
   const key = panel.querySelector(".schedule-key");
   key.innerHTML = stages.map(([name]) => `<span><i data-stage="${name}"></i>${name}</span>`).join("");
@@ -272,10 +272,35 @@
     keys.map((k) => `<tr class="${k.startsWith("RelayLoop") ? "ours" : ""}"><td>${k}</td>` +
       R.m13.series[k].map((v) => `<td class="n">${v.toFixed(0)}</td>`).join("") + "</tr>").join("") + "</tbody>";
 
-  const pct = (v) => v.toFixed(2) + "%";
-  document.getElementById("tbl-acc").innerHTML = R.accuracy.map((r) =>
-    `<tr class="${r.ours ? "ours" : ""}"><td>${r.mode}</td><td class="n">${pct(r.acc)}</td><td class="n">${pct(r.passAgree)}</td>` +
-    `<td class="n">${pct(r.tokAgree)}</td><td class="n">${pct(r.exact)}</td><td class="n">${pct(r.prefix)}</td></tr>`).join("");
+  // ------------------------------------------------------------------ relay figure (one request, all hits)
+  {
+    const S = window.Schedule.SEG, n = 4;
+    const start = S.draft + S.prelude + S.p1, run = S.p2 + S.p3 + S.coda;
+    const solo = [], relay = [];
+    for (let k = 0; k < n; k++) {
+      const t = k * (start + run + S.write);
+      solo.push({ s0: t, r0: t + start });
+      // Block k+1 takes off after the early exit on block k; its run begins once k is verified and the state is sent.
+      const r0 = start + S.ship + k * (run + S.ship);
+      relay.push({ s0: k ? r0 - run - S.ship + S.coda : 0, r0, baton: k ? r0 - S.ship : null });
+    }
+    const total = solo[n - 1].r0 + run + S.write, pct = (ms) => (ms / total * 100).toFixed(2) + "%";
+    const bar = (cls, t0, ms, text, tip) =>
+      `<div class="rf-bar ${cls}" style="left:${pct(t0)};width:${pct(ms)}" title="${tip}: ${ms.toFixed(1)} ms"><span>${text}</span></div>`;
+    const panel = (name, rows) => {
+      const end = rows[n - 1].r0 + run + (rows === solo ? S.write : 0);
+      return `<div class="rf-panel" role="img" aria-label="${name}: four blocks finish in ${end.toFixed(0)} ms">` +
+        `<div class="rf-head"><b>${name}</b><span>${end.toFixed(0)} ms</span></div>` +
+        rows.map((r, k) => `<div class="rf-row"><em>Block ${k + 1}</em><div class="rf-track">` +
+          (r.r0 - r.s0 - start > 0.01 ? `<div class="rf-wait" style="left:${pct(r.s0 + start)};width:${pct(r.r0 - r.s0 - start)}"></div>` : "") +
+          bar("start", r.s0, start, "Start", "Draft, pre-loop and loop 1") +
+          bar("run", r.r0, run, "Loops 2–3", "Loops 2–3 and final check") +
+          (r.baton ? `<div class="rf-baton" style="left:${pct(r.baton)}"></div>` : "") +
+          `</div></div>`).join("") + `</div>`;
+    };
+    document.querySelector("#fig-relay .relay-fig-plot").innerHTML =
+      panel("Four solo starts", solo) + panel("Relay", relay);
+  }
 
   // ------------------------------------------------------------------ copy BibTeX
   const copyBtn = document.getElementById("copy-bib");
