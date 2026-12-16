@@ -520,7 +520,7 @@ header.hero {
 
 .hero .lede {
   font-family: var(--font-display);
-  max-width: 740px;
+  max-width: 900px;
   margin: 0 auto 28px;
   font-size: clamp(18px, 2.1vw, 21px);
   line-height: 1.44;
