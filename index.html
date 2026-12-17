@@ -187,7 +187,7 @@
       <h3><span class="num">1</span>Give the next block a head start</h3>
       <p>RelayLoop cuts each block's forward pass after loop 1. While GPU A runs loops 2…<i>R</i> and the final check (<b>Final-verify</b>) on Block 1, GPU B runs an <i>early exit</i> on Block 1's loop-1 hidden states to predict how many draft tokens will be accepted and what the next token will be. It then drafts Block 2 from that prediction and runs it through loop 1.</p>
       <p>On a hit, GPU B sends ~23 KB of hidden states and GPU A starts Block 2 at loop 2. On a miss, GPU B rebuilds Block 2 from the verified result. With our depth-conditioned VarLoop drafter, the loop-1 prediction matches the final accepted length and next token 78% of the time.</p>
-      <p>Compatibility depends on the <b>target–drafter pair</b>. The released Inkling 2 Mini DFlash2 drafter was trained on full-depth target features, not loop-1 features for next-block drafting. Our tested Inkling pairing also has only 22% agreement between early and final verification and does not benefit in this setup. This is a limitation of the current pairing, not a general exclusion of fixed-depth models.</p>
+      <p>Compatibility depends on the <b>target–drafter pair</b>. The released Inkling 2 Mini DFlash2 drafter was trained on full-depth target features, not loop-1 features for next-block drafting. Our tested Inkling pairing also has only 22% agreement between early and final verification and does not benefit in this setup.</p>
     </div>
 
     <div class="method-step">
@@ -292,7 +292,7 @@
   <h3>Limitations</h3>
   <ul class="limit-list">
     <li>Our lead over DFlash2 (DP=2) shrinks as concurrency grows, from 1.16× at 2 requests to 1.04× at 16. RelayLoop does extra work, such as early exits and rebuilds after a miss. That work is nearly free while the GPUs have room to spare, but at high concurrency decoding becomes increasingly compute-bound and it starts to cost real time.</li>
-    <li>Requires a compatible target–drafter pair: the drafter must support next-block prediction from shallow features, and the early exit must reliably predict the final verification result. The released Inkling 2 Mini DFlash2 drafter is not trained for loop-1 conditioning; our tested pairing has 22% early/final agreement and no speedup. Adapting the drafter and early readout may extend support to fixed-depth models; we have not evaluated such adaptation.</li>
+    <li>Requires a compatible target–drafter pair: the drafter must support next-block prediction from shallow features, and the early exit must reliably predict the final verification result. The released Inkling 2 Mini DFlash2 drafter is not trained for loop-1 conditioning; our tested pairing has 22% early/final agreement and no speedup.</li>
     <li>The results on this page cover one model, TML-d24-varloop. We plan to run experiments on more looped models next.</li>
   </ul>
 </section>
