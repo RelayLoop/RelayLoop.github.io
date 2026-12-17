@@ -259,7 +259,8 @@
         [asyncSch.second.draftAt, "GPU B prepares Block 3 (Req 1) and Block 2 (Req 2) together.", "Req 1 stays one full block ahead without holding back the batch."],
         [end, "Lockstep commits Req 1 · Block 1.", "By now, async has already started Loop 1 of Req 1 · Block 3 while GPU A runs Loop 3 on Req 1 · Block 2 and Req 2 · Block 1."]
       );
-      for (const at of [asyncSch.first.draftAt, lock.first.handoff, asyncSch.first.commit, asyncSch.second.draftEnd]) {
+      // Hold only at narrated milestones, not between continuous Draft and Pre-loop work.
+      for (const at of [asyncSch.first.draftAt, lock.first.handoff, asyncSch.first.commit]) {
         stops.push({ at, ms: at === asyncSch.first.commit ? 1600 : 900 });
       }
     } else if (misses === 2) {
