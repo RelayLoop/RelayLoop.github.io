@@ -147,10 +147,10 @@
   <div class="tbl-card">
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>方法</th><th>代表工作</th><th>关键前提</th><th>在少循环 MoE 模型上的表现与局限</th></tr></thead>
+        <thead><tr><th>方法</th><th>代表工作</th><th>关键前提</th><th>在带有 Pre-Loop 和 Post-Loop 层的少循环模型上的局限</th></tr></thead>
         <tbody>
           <tr><td>浅层自起草与深度流水线</td><td>LoopSpec<sup class="ref"><a href="#r-loopspec">[3]</a></sup>, WaveFront<sup class="ref"><a href="#r-wavefront">[4]</a></sup>, LoopFill<sup class="ref"><a href="#r-loopfill">[5]</a></sup>, Foresight<sup class="ref"><a href="#r-foresight">[6]</a></sup></td><td>循环次数多，early exit 成本很低</td><td>层数比上限仅 2×。每次读出约占完整前向的 21%，单卡收益随 batch size 增大而减小。</td></tr>
-          <tr><td>用浅层特征训练 draft model</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>针对具体模型单独训练</td><td>每个 target model 都要训练对应的 draft model，高并发时单卡吞吐量增长趋缓。</td></tr>
+          <tr><td>用浅层特征训练 draft model</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>针对具体模型单独训练</td><td>起草与验证在同一张 GPU 上竞争计算资源。</td></tr>
           <tr><td>微调后跳过部分循环</td><td>Late Entry<sup class="ref"><a href="#r-late">[10]</a></sup></td><td>对 target model 做全量微调</td><td>需要修改权重，依赖微调后的 checkpoint。</td></tr>
           <tr><td>沿 token 和深度两个维度投机</td><td>2DSD<sup class="ref"><a href="#r-2dsd">[11]</a></sup></td><td>用较多的循环次数摊薄混合深度合批的成本</td><td>在所有测试并发度下都慢于 DFlash2，C=1 时为 0.87×，C=16 时为 0.41×。</td></tr>
           <tr><td>跨设备并行起草</td><td>SSD<sup class="ref"><a href="#r-ssd">[2]</a></sup>, Mirror SD<sup class="ref"><a href="#r-mirror">[12]</a></sup></td><td>draft model 的开销值得用另一张卡来隐藏</td><td>至多能提前执行起草和 Pre-Loop，Loop 1 仍需等待。C=2–16 时，SSD 吞吐量为 DFlash2（DP=2）的 0.92–0.76×。</td></tr>

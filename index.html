@@ -147,10 +147,10 @@
   <div class="tbl-card">
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Approach</th><th>Representative work</th><th>Key assumption</th><th>Limitation on few-loop MoE models</th></tr></thead>
+        <thead><tr><th>Approach</th><th>Representative work</th><th>Key assumption</th><th>Limitation on few-loop models with pre/post layers</th></tr></thead>
         <tbody>
           <tr><td>Shallow-loop self-drafting &amp; depth pipelines</td><td>LoopSpec<sup class="ref"><a href="#r-loopspec">[3]</a></sup>, WaveFront<sup class="ref"><a href="#r-wavefront">[4]</a></sup>, LoopFill<sup class="ref"><a href="#r-loopfill">[5]</a></sup>, Foresight<sup class="ref"><a href="#r-foresight">[6]</a></sup></td><td>Deep loops; near-free early exits</td><td>Capped by ρ = 2×; each early exit costs ~21%; single-GPU gains fade with batch size</td></tr>
-          <tr><td>Early-loop trained drafters</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>Per-model drafter training</td><td>Requires training a separate drafter per target; single-GPU throughput tapers at high C</td></tr>
+          <tr><td>Early-loop trained drafters</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>Per-model drafter training</td><td>Drafting and verification compete for compute resources on a single GPU.</td></tr>
           <tr><td>Fine-tuned loop skipping</td><td>Late Entry<sup class="ref"><a href="#r-late">[10]</a></sup></td><td>Full target fine-tuning</td><td>Tied to a fine-tuned checkpoint; modifies model weights</td></tr>
           <tr><td>2D (token × depth) speculation</td><td>2DSD<sup class="ref"><a href="#r-2dsd">[11]</a></sup></td><td>Deep loops amortize mixed-depth core</td><td>Slower than plain DFlash2 at every concurrency (0.87× at C=1, 0.41× at C=16)</td></tr>
           <tr><td>Cross-device speculative drafting</td><td>SSD<sup class="ref"><a href="#r-ssd">[2]</a></sup>, Mirror SD<sup class="ref"><a href="#r-mirror">[12]</a></sup></td><td>Heavy drafter worth overlapping</td><td>Hides drafting and at most the pre-loop layers; loop 1 still waits. Our SSD baseline drops to 0.92–0.76× vs. DP=2 at C=2–16</td></tr>
