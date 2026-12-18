@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="单请求下，RelayLoop 的解码速度为 AR 的 3.58 倍、DFlash2 的 1.40 倍。依次处理四个 block 需要 81 ms，接力执行只需 58 ms。">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="../assets/css/site.css?v=74">
+  <link rel="stylesheet" href="../assets/css/site.css?v=75">
   <link rel="icon" href="../assets/figures/logo.svg?v=37">
 </head>
 <body id="top">
@@ -33,19 +33,19 @@
       <a href="#results">结果</a>
     </div>
     <a class="nav-cta" href="#citation">BibTeX</a>
-    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色或深色模式" title="切换浅色或深色模式">
-      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-    </button>
   </div>
   <a class="lang-link" href="/" hreflang="en" lang="en" title="English" aria-label="English">EN</a>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色或深色模式" title="切换浅色或深色模式">
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+  </button>
 </nav>
 
 <div class="hero-shell">
   <header class="hero">
-    <h1><span class="pn">RelayLoop</span><br>跨 GPU 接力，加速<span class="hero-term">循环 Transformer</span> 的投机解码</h1>
+    <h1 lang="en"><span class="pn">RelayLoop</span>: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</h1>
     <p class="lede">RelayLoop 把循环 Transformer 的多轮计算分给两张 GPU。GPU A 还在验证当前 block，GPU B 就开始准备下一个。单请求下，解码速度达到自回归解码（AR）的 <b>3.58×</b>、DFlash2 的 <b>1.40×</b>。并发度为 <span class="range">2–16</span> 时，即使 AR 和 DFlash2 都在两张卡上各运行一个副本（DP=2），RelayLoop 的解码速度仍分别达到两者的 <b>2.95–3.11×</b> 和 <b>1.04–1.16×</b>。整个过程无需额外训练。</p>
-    <div class="authors"><a href="https://linyewei526.github.io/" target="_blank" rel="noopener">Linye Wei</a><sup>1</sup>, Yihao Liang<sup>2</sup>, Meng Li<sup>1</sup></div>
+    <div class="authors"><a href="https://linyewei526.github.io/" target="_blank" rel="noopener">韦临烨</a><sup>1</sup>，梁毅浩<sup>2</sup>，李萌<sup>1</sup></div>
     <div class="affil"><sup>1</sup>北京大学 &nbsp;·&nbsp; <sup>2</sup>普林斯顿大学</div>
     <div class="buttons">
       <a class="btn" aria-disabled="true" href="#"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 1h6l4 4v10H4zM9 1v5h5"/></svg>论文<span class="pill-note">即将发布</span></a>

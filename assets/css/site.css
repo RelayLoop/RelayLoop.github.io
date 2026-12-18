@@ -473,10 +473,10 @@ sup.ref a {
   color: var(--label);
   text-decoration: none;
 }
-/* Keep the language link accessible as section links scroll on small screens. */
+/* Keep language and theme controls accessible as section links scroll on small screens. */
 .nav a.lang-link[hreflang] {
   flex: none;
-  margin-right: 9px;
+  margin-left: 5px;
   font-weight: 600;
   background: var(--brand-tint);
   color: var(--brand-deep);
@@ -512,7 +512,7 @@ sup.ref a {
   text-decoration: none;
 }
 .theme-toggle {
-  margin-left: 8px;
+  margin: 0 9px 0 6px;
   width: 30px;
   height: 30px;
   border-radius: 980px;
@@ -2134,12 +2134,10 @@ footer {
 }
 
 /* Chinese prose shares the figures and typography of the English page. */
-html:lang(zh) :is(h1, h2, h3, .hero .lede, .hook, .eyebrow, .stat .l) {
+html:lang(zh) :is(h2, h3, .hero .lede, .hook, .eyebrow, .stat .l) {
   letter-spacing: normal;
 }
-html:lang(zh) :is(h1, h2, h3) { line-height: 1.32; text-wrap: balance; }
-html:lang(zh) .hero h1 { font-size: clamp(25px, 3.1vw, 43px); }
-html:lang(zh) .hero h1 .pn { font-size: 1.12em; }
+html:lang(zh) :is(h2, h3) { line-height: 1.32; text-wrap: balance; }
 html:lang(zh) .hero .lede { line-height: 1.65; text-wrap: pretty; }
 html:lang(zh) :is(main p, main li, figcaption, .stage-caption p, .schedule-notes p, .bridge-callout) {
   line-height: 1.75;
@@ -2147,7 +2145,7 @@ html:lang(zh) :is(main p, main li, figcaption, .stage-caption p, .schedule-notes
 html:lang(zh) :is(td, .stat .l, .relay-copy p) { line-height: 1.55; }
 html:lang(zh) .eyebrow { letter-spacing: .09em; }
 html:lang(zh) .refs { overflow-wrap: anywhere; }
-html:lang(zh) .hero :is(.hero-term, .range) { white-space: nowrap; }
+html:lang(zh) .hero .range { white-space: nowrap; }
 html:lang(zh) #problem table { min-width: 650px; }
 html:lang(zh) #problem th:nth-child(1) { width: 18%; }
 html:lang(zh) #problem th:nth-child(2) { width: 25%; }
@@ -2156,7 +2154,6 @@ html:lang(zh) .method-step table { min-width: 455px; }
 @media (max-width: 480px) {
   html:lang(zh) .buttons { gap: 7px; }
   html:lang(zh) .btn { padding: 0 clamp(8px, 3vw, 14px); font-size: 14px; gap: 5px; }
-  html:lang(zh) .hero h1 { font-size: clamp(19px, 6.1vw, 26px); }
   html:lang(zh) .hero .lede { font-size: 17px; }
 }
 
