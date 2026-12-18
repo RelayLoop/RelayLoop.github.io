@@ -147,7 +147,7 @@
   <div class="tbl-card">
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>方法</th><th>代表工作</th><th>关键前提</th><th>在带有 Pre-Loop 和 Post-Loop 层的少循环模型上的局限</th></tr></thead>
+        <thead><tr><th>方法</th><th>代表工作</th><th>关键前提</th><th style="white-space: nowrap;">在含 Pre/Post-Loop 层的少循环模型上的局限</th></tr></thead>
         <tbody>
           <tr><td>浅层自起草与深度流水线</td><td>LoopSpec<sup class="ref"><a href="#r-loopspec">[3]</a></sup>, WaveFront<sup class="ref"><a href="#r-wavefront">[4]</a></sup>, LoopFill<sup class="ref"><a href="#r-loopfill">[5]</a></sup>, Foresight<sup class="ref"><a href="#r-foresight">[6]</a></sup></td><td>循环次数多，early exit 成本很低</td><td>层数比上限仅 2×。每次读出约占完整前向的 21%，单卡收益随 batch size 增大而减小。</td></tr>
           <tr><td>用浅层特征训练 draft model</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>针对具体模型单独训练</td><td>起草与验证在同一张 GPU 上竞争计算资源。</td></tr>
@@ -305,7 +305,7 @@
   <p class="eyebrow">相关工作</p>
   <h2>参考文献</h2>
   <ol class="refs">
-    <li id="r-dflash">Inkling 2 Mini 的 DFlash2 draft model，以及 2DSD 发布的 <a href="https://huggingface.co/minseo25/2dsd-inkling-2-mini-varloop-dflash2-drafter">VarLoop DFlash2 draft model</a>。</li>
+    <li id="r-dflash">DFlash2 block drafter for Inkling 2 Mini; 2DSD varloop DFlash-2 drafter (minseo25/2dsd-inkling-2-mini-varloop-dflash2-drafter).</li>
     <li id="r-ssd">Kumar, Dao, May. Speculative Speculative Decoding. ICLR 2026. arXiv:2603.03251.</li>
     <li id="r-loopspec">LoopSpec: Pipelined Self-Speculative Decoding for Looped Transformers. arXiv:2609.17184.</li>
     <li id="r-wavefront">WaveFront Decoding: Parallelized Self-Speculative Decoding for Looped Language Models. arXiv:2609.23033.</li>
@@ -315,9 +315,9 @@
     <li id="r-loopmax">LoopMax: Aggressive Speculative Decoding for Looped Transformers. arXiv:2612.11533.</li>
     <li id="r-floodgates">Looped Models are Fast Multi-Token Predictors (Floodgates). arXiv:2611.33896.</li>
     <li id="r-late">Late Entry in Looped Language Models. arXiv:2611.24576.</li>
-    <li id="r-2dsd">2DSD，沿 token 与深度两个维度做投机解码。SqueezeAILab 在 GitHub 上发布的 vLLM 分支。</li>
+    <li id="r-2dsd">2DSD: two-dimensional (token × depth) speculative decoding, SqueezeAILab, vLLM branch on GitHub.</li>
     <li id="r-mirror">Mirror Speculative Decoding: Breaking the Serial Barrier in LLM Inference. arXiv:2510.13161.</li>
-    <li id="r-relay">世界田联。男子 4×100 米接力世界纪录，牙买加队（Carter、Frater、Blake、Bolt），36.84 秒，2012 年 8 月 11 日于伦敦。男子 100 米世界纪录，Usain Bolt，9.58 秒，2009 年 8 月 16 日于柏林。</li>
+    <li id="r-relay">World Athletics. Men's 4×100 m relay world record, 36.84 s, Jamaica (Carter, Frater, Blake, Bolt), London, 11 August 2012. Men's 100 m world record, 9.58 s, Usain Bolt, Berlin, 16 August 2009.</li>
   </ol>
 </section>
 
