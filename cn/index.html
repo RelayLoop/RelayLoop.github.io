@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="canonical" href="https://relayloop.github.io/cn/">
+  <link rel="alternate" hreflang="en" href="https://relayloop.github.io/">
+  <link rel="alternate" hreflang="zh-CN" href="https://relayloop.github.io/cn/">
+  <title>RelayLoop | 跨 GPU 接力，加速循环 Transformer 的投机解码</title>
+  <meta name="description" content="RelayLoop 把循环 Transformer 的多轮计算拆到两张 GPU 上，让下一块的起草与当前块的验证并行。无需额外训练，单请求解码速度达到 AR 的 3.58 倍、DFlash2 的 1.40 倍。">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://relayloop.github.io/cn/">
+  <meta property="og:title" content="RelayLoop | 跨 GPU 接力，加速循环 Transformer 的投机解码">
+  <meta property="og:description" content="两张 GPU 接力完成循环 Transformer 的投机解码。无需额外训练，单请求解码速度达到 AR 的 3.58 倍、DFlash2 的 1.40 倍。">
+  <meta property="og:image" content="https://relayloop.github.io/assets/figures/og.png?v=3">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="单请求下，RelayLoop 的解码速度为 AR 的 3.58 倍、DFlash2 的 1.40 倍。依次处理四个 block 需要 81 ms，接力执行只需 58 ms。">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../assets/css/site.css?v=74">
+  <link rel="icon" href="../assets/figures/logo.svg?v=37">
+</head>
+<body id="top">
+<!-- Name: RelayLoop. Rename everywhere with tools/rename.sh NEW_NAME. -->
+<nav class="nav" aria-label="主导航">
+  <div class="nav-inner">
+    <a class="brand" href="#top"><svg class="logo" viewBox="0 14 64 36" aria-hidden="true"><g fill="none" stroke-width="5.8" stroke-linecap="round"><path stroke="currentColor" d="M37.15 37.40 A11.5 11.5 0 0 1 27 43.5 H17 A11.5 11.5 0 1 1 17 20.5 H20.5"/><path stroke="var(--brand)" d="M25.84 34.78 A11.5 11.5 0 0 1 37 20.5 H47"/><path stroke="var(--brand)" opacity="0.76" d="M54.70 23.45 A11.5 11.5 0 0 1 57.94 28.45"/><path stroke="var(--brand)" opacity="0.48" d="M57.51 36.68 A11.5 11.5 0 0 1 53.76 41.30"/><path stroke="var(--brand)" opacity="0.26" d="M45.8 43.5 H42.5"/></g></svg>RelayLoop</a>
+    <div class="nav-links">
+      <a href="#hero-demo">演示</a>
+      <a href="#overview">概览</a>
+      <a href="#problem">挑战</a>
+      <a href="#method">方法</a>
+      <a href="#results">结果</a>
+    </div>
+    <a class="nav-cta" href="#citation">BibTeX</a>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色或深色模式" title="切换浅色或深色模式">
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+  </div>
+  <a class="lang-link" href="/" hreflang="en" lang="en" title="English" aria-label="English">EN</a>
+</nav>
+
+<div class="hero-shell">
+  <header class="hero">
+    <h1><span class="pn">RelayLoop</span><br>跨 GPU 接力，加速<span class="hero-term">循环 Transformer</span> 的投机解码</h1>
+    <p class="lede">RelayLoop 把循环 Transformer 的多轮计算分给两张 GPU。GPU A 还在验证当前 block，GPU B 就开始准备下一个。单请求下，解码速度达到自回归解码（AR）的 <b>3.58×</b>、DFlash2 的 <b>1.40×</b>。并发度为 <span class="range">2–16</span> 时，即使 AR 和 DFlash2 都在两张卡上各运行一个副本（DP=2），RelayLoop 的解码速度仍分别达到两者的 <b>2.95–3.11×</b> 和 <b>1.04–1.16×</b>。整个过程无需额外训练。</p>
+    <div class="authors"><a href="https://linyewei526.github.io/" target="_blank" rel="noopener">Linye Wei</a><sup>1</sup>, Yihao Liang<sup>2</sup>, Meng Li<sup>1</sup></div>
+    <div class="affil"><sup>1</sup>北京大学 &nbsp;·&nbsp; <sup>2</sup>普林斯顿大学</div>
+    <div class="buttons">
+      <a class="btn" aria-disabled="true" href="#"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 1h6l4 4v10H4zM9 1v5h5"/></svg>论文<span class="pill-note">即将发布</span></a>
+      <a class="btn" href="https://github.com/linyewei526/RelayLoop"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.5 15.6c.4 0 .5-.2.5-.4v-1.5C3.8 14.2 3.3 12.6 3.3 12.6c-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.3 1.9.9 2.4.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.5 7.5 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.4 1.1.2 1.9.1 2.1.5.6.8 1.3.8 2.1 0 3.1-1.9 3.8-3.6 4 .3.3.6.8.6 1.5v2.2c0 .2.1.5.6.4A8 8 0 0 0 8 0z"/></svg>代码</a>
+      <a class="btn ghost" href="#citation">BibTeX</a>
+    </div>
+  </header>
+
+  <div class="video-wrap" id="hero-demo">
+    <div class="media-stage">
+      <div class="demo-view">
+        <canvas class="demo-canvas" id="demo-hero" aria-label="两张 A100 同时解码两个请求。DFlash2（DP=2）每卡处理一个请求，RelayLoop 让两张卡共同推进两个请求。TPS 是两个请求每秒合计输出的 token 数。"></canvas>
+        <div class="walkthrough" id="walkthrough" inert></div>
+      </div>
+      <div class="demo-controls" id="demo-hero-controls"></div>
+    </div>
+    <div class="stage-caption" id="hero-caption" aria-live="polite">
+      <p><b>两张 A100，两个并发请求。</b>DFlash2（DP=2）在每张卡上部署一份完整模型，各处理一个请求。RelayLoop 让两个请求都在双卡间接力。动画采用 GSM8K 和 MT-Bench 的解码轨迹，按双请求实测吞吐量校准。实时 TPS 随各 block 的接受长度变化，最终 RelayLoop 达到 434 tok/s，DFlash2 为 375 tok/s，前者是后者的 1.16 倍。</p>
+      <p inert><b>两张 GPU，一个请求。</b>两张卡之间传递的“接力棒”是终验结果，包括接受了多少个草稿 token，以及下一个 token 是什么。GPU B 先预测这两项，提前起草下一块。两项都命中，GPU A 就从 Loop 2 接手。否则，GPU B 根据终验结果重新起草。</p>
+    </div>
+  </div>
+</div>
+
+<main>
+<section id="overview" class="reveal">
+  <p class="eyebrow">概览</p>
+  <h2>为什么接力跑更快？</h2>
+  <p class="hook">为什么 4×100 米接力的世界纪录，比博尔特的百米世界纪录乘以四还要快？</p>
+  <p>博尔特跑完 100 米用了 9.58 秒，四次相加是 38.32 秒。牙买加队的四棒里只有一棒是博尔特，却只用了 36.84 秒<sup class="ref"><a href="#r-relay">[13]</a></sup>。关键在于起跑。如果分开跑四次，每次都得从静止开始加速。接力赛里，后三棒在接棒前就已起跑，等接力棒递到手上，选手已经跑到了全速。</p>
+  <p>在 Looped Transformer 上做常规的块级投机解码（Speculative Decoding），每个 block 都要从头起跑。轻量的 draft model 先提出一组候选 token，target model 再用一次前向传播并行验证它们<sup class="ref"><a href="#r-dflash">[1]</a></sup>。但沿模型深度看，整个流程依然串行，要依次经过 <b>起草 → Pre-Loop → 循环层（执行 <i>R</i> 遍）→ Post-Loop 与 LM head</b>。当前块跑完全部 <i>R</i> 遍，下一块才开始起草。</p>
+  <p>这段起跑时间有多长？我们在 A100 上对 TML-d24-varloop（<i>R</i> = 3）做了 profiling。处理一个 block 需要 20.2 ms，光是<b>起草、Pre-Loop 和 Loop 1 就占了 7.95 ms，约为整轮的 39%</b>。接力赛靠提前起跑只比四个博尔特快了约 4%，而这里能省下的时间要多得多。</p>
+  <p>RelayLoop 让下一块提前起跑，和上一块的后半段并行。预测命中时，每个 block 的耗时从 20.2 ms 降至 12.6 ms。预测失误时，下一块得重新起跑。计入这部分开销后，平均每块耗时 14.4 ms，对应我们在单请求下相对 DFlash2 实测的 1.40× 加速。</p>
+  <figure class="relay-fig" id="fig-relay">
+    <div class="chart-card">
+      <div class="relay-fig-key">
+        <span><i class="start"></i>起跑加速（起草、Pre-Loop、Loop 1）</span>
+        <span><i class="run"></i>Loop 2、Loop 3 与终验</span>
+        <span><i class="baton"></i>接力棒（终验结果）</span>
+      </div>
+      <div class="relay-fig-plot"></div>
+    </div>
+    <figcaption><b>四个 block，按实际耗时比例绘制。</b>每行代表一个 block，也就是一名选手。各阶段耗时取自 A100 单请求实测，接力部分假设每次前瞻都命中。即使用 DP=2，也只有一张卡能处理这个请求，四块仍需 81 ms。</figcaption>
+  </figure>
+  <p>如果把每个 block 看作一名选手，两张 GPU 就是他们共用的跑道。</p>
+  <div class="tbl-card">
+    <div class="tbl-wrap">
+      <table class="relay-map">
+        <thead><tr><th>4×100 米接力</th><th>RelayLoop</th></tr></thead>
+        <tbody>
+          <tr><td>选手起跑后需要一段时间加速。</td><td>每个 block 都要先完成起草、Pre-Loop 和 Loop 1，才能进入后续循环。</td></tr>
+          <tr><td>前一棒跑到标记处，下一棒就提前起跑。</td><td>在 Loop 1 后做一次 early exit，预测当前块会接受多少个草稿 token，以及紧接着会输出哪个 token。另一张 GPU 随即根据预测结果起草下一块。</td></tr>
+          <tr><td>接棒时，下一棒已经在跑。</td><td>接力棒就是当前块的终验结果。在 TML-d24-varloop 上，78% 的预测与终验完全一致，下一块可以直接进入 Loop 2。</td></tr>
+          <tr><td>起跑太早，就得回来接棒。</td><td>预测失误时，按终验结果重建下一块。推测分支的状态在确认前始终独立保存，实际提交的每个 token 都由完整深度的验证决定。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p style="margin-top:20px;">交接点也可以调整。GPU B 先执行前 <i>s</i> 遍循环，再由 GPU A 接手剩余部分。我们用各阶段的实测耗时建立了一个两阶段成本模型，延迟预测误差在约 3% 以内，可为不同的循环次数 <i>R</i> 选出最优切分点 <i>s</i>。</p>
+  <div class="wide-breakout">
+    <div class="stats">
+      <div class="stat accent"><div class="v">1.16×</div><div class="l">C=2 时相对 DFlash2（DP=2）的加速比，两张 A100 均在处理请求</div></div>
+      <div class="stat accent"><div class="v">1.12–1.04×</div><div class="l">C=4–16 时相对 DFlash2（DP=2）的解码加速比，按总吞吐量计为 1.10–1.07×</div></div>
+      <div class="stat"><div class="v">3.58×</div><div class="l">单请求相对 AR 的加速比，相对 DFlash2 为 1.40×</div></div>
+      <div class="stat"><div class="v">0</div><div class="l">额外训练步数</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band reveal" id="problem">
+  <p class="eyebrow">挑战</p>
+  <h2>现有的投机解码方法卡在哪里？</h2>
+  <p>对于循环次数少、非循环层占比高的模型，<b>单卡上的循环投机解码</b>很难摊薄每次读出的成本。换成<b>常规双卡部署</b>，同一请求的多次循环仍然要依次执行。</p>
+
+  <div class="wide-breakout">
+    <div class="bento-3">
+      <div class="bento-card">
+        <div class="bento-kpi">ρ = 2×</div>
+        <h3>循环次数少，非循环层占比高</h3>
+        <p>自投机解码用一遍循环起草，再用完整的 <i>R</i> 遍循环验证。按层数估算，单 token 加速比的上限为 ρ = (<i>L</i><sub>pre</sub> + <i>R</i>·<i>L</i><sub>loop</sub> + <i>L</i><sub>post</sub>) / (<i>L</i><sub>pre</sub> + <i>L</i><sub>loop</sub> + <i>L</i><sub>post</sub>)。Huginn 循环 32 遍，ρ 约为 16×。TML-d24-varloop 的 12 层循环核心只执行 3 遍，前后各有 6 层只执行一次。完整前向经过 48 层，浅层前向也要走 24 层，ρ 只有 2×。</p>
+      </div>
+      <div class="bento-card">
+        <div class="bento-kpi">~21% / 0.41×</div>
+        <h3>中间读出和混合深度合批都要付出代价</h3>
+        <p>在这个模型上，每次 early exit 都要跑完 6 层 Post-Loop，再经过词表大小为 201k 的 LM head，合计约占一次完整前向的 21%。2DSD 把不同循环深度的候选放在同一张卡上合批，既要反复读出，又增加了循环核心的计算量。相对 DFlash2，其吞吐量从 C=1 时的 0.87× 降到 C=16 时的 0.41×。</p>
+      </div>
+      <div class="bento-card">
+        <div class="bento-kpi">0.95–1.17×</div>
+        <h3>常规双卡方案仍要串行跑完所有循环</h3>
+        <p>DP=2 无法加速单请求（1.00×）。TP=2 每次前向要做 96 次 all-reduce，抵消了计算收益（0.95–1.03×）。我们实现的 SSD 基线<sup class="ref"><a href="#r-ssd">[2]</a></sup>能隐藏 7.95 ms 起跑时间中的 4.15 ms，覆盖起草和 Pre-Loop，但 Loop 1 仍需等待。单请求时它能带来 1.17× 加速，并发度升至 2–16 后，吞吐量仅为 DFlash2（DP=2）的 0.92–0.76×。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="bridge-callout">
+    <strong>还能把哪一段提前？</strong> 各遍循环共享权重，模型在两遍之间就能给出预测。利用这两个性质，我们可以<b>把循环本身拆到两张 GPU 上</b>，连 Loop 1 也一起提前。只要预测命中，起跑所需的 7.95 ms 就能全部与上一块重叠，无需额外训练。
+  </div>
+
+  <h3>RelayLoop 与已有方法的区别</h3>
+  <div class="tbl-card">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>方法</th><th>代表工作</th><th>关键前提</th><th>在少循环 MoE 模型上的表现与局限</th></tr></thead>
+        <tbody>
+          <tr><td>浅层自起草与深度流水线</td><td>LoopSpec<sup class="ref"><a href="#r-loopspec">[3]</a></sup>, WaveFront<sup class="ref"><a href="#r-wavefront">[4]</a></sup>, LoopFill<sup class="ref"><a href="#r-loopfill">[5]</a></sup>, Foresight<sup class="ref"><a href="#r-foresight">[6]</a></sup></td><td>循环次数多，early exit 成本很低</td><td>层数比上限仅 2×。每次读出约占完整前向的 21%，单卡收益随 batch size 增大而减小。</td></tr>
+          <tr><td>用浅层特征训练 draft model</td><td>LoopAhead<sup class="ref"><a href="#r-loopahead">[7]</a></sup>, LoopMax<sup class="ref"><a href="#r-loopmax">[8]</a></sup>, Floodgates<sup class="ref"><a href="#r-floodgates">[9]</a></sup></td><td>针对具体模型单独训练</td><td>每个 target model 都要训练对应的 draft model，高并发时单卡吞吐量增长趋缓。</td></tr>
+          <tr><td>微调后跳过部分循环</td><td>Late Entry<sup class="ref"><a href="#r-late">[10]</a></sup></td><td>对 target model 做全量微调</td><td>需要修改权重，依赖微调后的 checkpoint。</td></tr>
+          <tr><td>沿 token 和深度两个维度投机</td><td>2DSD<sup class="ref"><a href="#r-2dsd">[11]</a></sup></td><td>用较多的循环次数摊薄混合深度合批的成本</td><td>在所有测试并发度下都慢于 DFlash2，C=1 时为 0.87×，C=16 时为 0.41×。</td></tr>
+          <tr><td>跨设备并行起草</td><td>SSD<sup class="ref"><a href="#r-ssd">[2]</a></sup>, Mirror SD<sup class="ref"><a href="#r-mirror">[12]</a></sup></td><td>draft model 的开销值得用另一张卡来隐藏</td><td>至多能提前执行起草和 Pre-Loop，Loop 1 仍需等待。C=2–16 时，SSD 吞吐量为 DFlash2（DP=2）的 0.92–0.76×。</td></tr>
+          <tr class="ours"><td>双卡分段执行循环</td><td>RelayLoop（本文）</td><td>支持在不同循环深度提前读出</td><td>无需训练。起草和前 <i>s</i> 遍循环可移出关键路径，在 C=1–16 下均快于 DFlash2（DP=2）。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:16px;">上表中专为循环模型设计的已有方法都在单卡上运行。除 2DSD 外，它们只在 Ouro、Huginn 或 Raven 等稠密模型上评测过。据我们所知，RelayLoop 首次将循环层的多次执行拆成跨 GPU 流水线。</p>
+</section>
+
+<section id="method" class="reveal">
+  <p class="eyebrow">架构</p>
+  <h2>在上一块验证结束前，启动下一块</h2>
+  <figure class="bleed schedule-figure">
+    <div class="schedule-panel">
+      <div class="schedule-head">
+        <strong>两张 A100 上的两个并发请求</strong>
+        <div class="segmented" role="group" aria-label="选择时间区间">
+          <button type="button" class="on" aria-pressed="true" data-start="0" data-end="90">完整 90 ms</button>
+          <button type="button" aria-pressed="false" data-start="0" data-end="32">交接</button>
+          <button type="button" aria-pressed="false" data-start="28" data-end="60">失配与重建</button>
+        </div>
+      </div>
+      <div class="schedule-key"></div>
+      <canvas class="demo-canvas" id="fig-schedule" aria-label="DFlash2（DP=2）、SSD 和异步验证的 RelayLoop 在双卡上的调度。向下的箭头表示交接，向上的箭头表示在失配后传回终验结果。"></canvas>
+      <div class="schedule-notes" aria-live="polite">
+        <p><span><b class="handoff">↓ 交接</b> GPU B 把下一块交给 GPU A。</span> <span><b class="miss">↑ 失配</b> GPU A 把终验结果传回 GPU B。</span> <span>分成上下两行的色块分别对应请求 1 和请求 2。</span></p>
+        <p inert><b>15.4 ms 时，</b>GPU A 从 Loop 2 开始处理两个请求各自的下一块。到 30.3 ms，它已完成四个 block 的验证。在 SSD 中，GPU A 仍需执行全部三遍循环。</p>
+        <p inert><b>30.3 ms 时，</b>请求 2 的预测失配。GPU A 继续验证请求 1，GPU B 重建请求 2 的下一块。到 43.4 ms，两个请求又能合批验证。</p>
+      </div>
+    </div>
+    <figcaption><b>90 ms 内，RelayLoop 验证了 10 个 block，DFlash2 和 SSD 各验证了 8 个。</b>这张调度示意图采用 A100 各阶段的实测耗时，假设平均每五次预测有一次失配。图中两张卡的分工固定，第 4 步再介绍何时换岗。三个视图都从 0 ms 开始累计验证完成的块数。</figcaption>
+  </figure>
+
+  <div class="method-steps">
+    <div class="method-step">
+      <h3><span class="num">1</span>让下一块提前起跑</h3>
+      <p>先把交接点选在 Loop 1 之后。GPU A 对 Block 1 执行第 2 到第 <i>R</i> 遍循环并完成终验（<b>Final-verify</b>）。与此同时，GPU B 取 Block 1 在 Loop 1 后的 hidden states，提前执行 Post-Loop 和 LM head，预测会接受多少个草稿 token，以及紧接着会输出哪个 token。我们把这次提前读出称为浅审（图中的 <b>Early exit</b>）。GPU B 随即根据预测起草 Block 2，并跑完它的 Loop 1。</p>
+      <p>如果两项预测都命中，GPU B 只需传输约 23 KB 的 hidden states，GPU A 就能从 Loop 2 接手 Block 2。否则，GPU B 按终验结果重建 Block 2。搭配以循环深度为条件的 VarLoop draft model 时，浅审和终验在这两项上同时一致的比例为 78%。</p>
+      <p>效果取决于 <b>target model 和 draft model 的配合</b>。以 Inkling 2 Mini 为例，公开的 DFlash2 draft model 用 target model 完成全部循环后的特征训练，未针对 Loop 1 的特征做过下一块起草训练。我们测试的这组搭配中，浅审与终验的一致率也只有 22%，没有获得加速。</p>
+    </div>
+
+    <div class="method-step">
+      <h3><span class="num">2</span>跑到第几遍再交接？</h3>
+      <p>GPU B 也可以多跑几遍再交接。切分点 <i>s</i> 越靠后，预测越准，但 GPU B 的负担也越重。当 <i>s</i> = 0 时，GPU B 在进入循环核心前就交接，这正是 SSD 的做法。利用各阶段耗时，我们建立了一个简单的成本模型。在实测的七种配置中，模型对延迟的预测误差在约 3% 以内，并能为每个 <i>R</i> 选出最佳切分点。</p>
+      <div class="tbl-card">
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th class="n">循环次数 <i>R</i></th><th class="n">最佳切分点 <i>s</i></th><th class="n">相对 DFlash2（DP=2）</th><th class="n">同一 <i>R</i> 下固定 <i>s</i> = 1</th></tr></thead>
+            <tbody id="tbl-split"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="method-step" id="async-design">
+      <h3><span class="num">3</span>一个请求失配，整批都要等吗？</h3>
+      <p>多个请求就像同时比赛的多支接力队。在锁步调度（Lockstep）下，只要请求 2 的前瞻失配，即使请求 1 已经准备好，GPU A 也要等 GPU B 重建完请求 2 才能继续。</p>
+      <p>采用<b>异步验证（Async）</b>后，就绪的请求可以先走。GPU A 立即验证请求 1。GPU B 把两件事放进同一个 batch，既为请求 1 起草下一块，又为请求 2 重建失配的块。这样，只有失配的请求会落后一拍。</p>
+      <figure class="rv-figure" id="fig-async">
+        <div class="rv-card">
+          <div class="rv-head">
+            <strong>两个请求下的 Lockstep 与 Async</strong>
+            <div class="segmented" role="group" aria-label="选择浅审命中情况"></div>
+          </div>
+          <div class="rv-legend"></div>
+          <div class="rv-canvas"></div>
+          <div class="demo-controls rv-controls">
+            <button type="button" class="play"></button>
+            <div class="scrubber-wrap">
+              <input type="range" min="0" max="100" step="any" aria-label="调整 Lockstep 与 Async 对比动画的进度">
+            </div>
+            <button type="button" class="rv-replay" aria-label="重播 Lockstep 与 Async 对比动画" title="重播">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>
+            </button>
+          </div>
+          <p class="rv-readout" aria-live="polite"></p>
+        </div>
+        <figcaption><b>当请求 2 失配时，留意请求 1 的 Block 1 何时进入验证。</b>颜色表示阶段，数字表示块号，绿色标记重建的块。六项 benchmark 等权平均后，从 Lockstep 切换到 Async，C=2 的解码吞吐量从 398 提升至 424 tok/s（+6.5%），C=8 则从 915 提升至 1,047 tok/s（+14.4%）。</figcaption>
+      </figure>
+    </div>
+
+    <div class="method-step" id="role-switching">
+      <h3><span class="num">4</span>下一块的 Loop 2 交给谁？</h3>
+      <p>固定分工下，GPU B 跑完 Block 2 的 Loop 1，可能还要等 GPU A 验完 Block 1。既然已经跑起来，能否顺势接着算？RelayLoop 采用<b>条件换岗（conditional role switching）</b>，根据两张卡的完成顺序决定由谁执行 Loop 2。</p>
+      <ul>
+        <li><b>Loop 1 先完成 → 换岗（Switch）。</b>GPU B 直接继续执行 Block 2 的 Loop 2。GPU A 完成 Block 1 的终验后，接手下一轮的浅审和起草。</li>
+        <li><b>终验先完成 → 保持分工（Keep）。</b>GPU A 已经空出来，等 Block 2 的 Loop 1 完成后，从 Loop 2 接手。GPU B 继续负责浅审和起草。</li>
+      </ul>
+      <figure class="rv-figure" id="fig-switch">
+        <div class="rv-card">
+          <div class="rv-head">
+            <strong>谁来执行 Loop 2？</strong>
+            <div class="segmented rv-jumps" role="group" aria-label="跳转到一次换岗决策">
+              <button type="button" class="on" aria-pressed="true" data-turn="all">完整回放</button>
+              <button type="button" aria-pressed="false" data-turn="0">Block 2 · Switch</button>
+              <button type="button" aria-pressed="false" data-turn="1">Block 3 · Keep</button>
+              <button type="button" aria-pressed="false" data-turn="2">Block 4 · Switch</button>
+            </div>
+          </div>
+          <div class="rv-legend"></div>
+          <div class="rv-canvas"></div>
+          <div class="demo-controls rv-controls">
+            <button type="button" class="play"></button>
+            <div class="scrubber-wrap">
+              <input type="range" min="0" max="100" step="any" aria-label="调整条件换岗动画的进度">
+            </div>
+            <button type="button" class="rv-replay" aria-label="重播条件换岗动画" title="重播">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7"/><path d="M2.5 2.5v3.2h3.2"/></svg>
+            </button>
+          </div>
+          <p class="rv-readout" aria-live="polite"></p>
+        </div>
+        <figcaption><b>比较每次交接时的两条竖虚线。</b>点击上方的按钮或时间轴上的标记，可以直接跳到对应的决策。换岗让下一块的 Loop 2 与上一块的终验重叠。如果终验先完成，保持分工就能在 Loop 2 之前筛掉失配的块。</figcaption>
+      </figure>
+      <p>换岗时，GPU B 在 Block 1 的终验结果返回前就启动了 Block 2 的 Loop 2。等结果返回，系统会在 Loop 3 前丢弃失配的分支，再从已确认的前缀为相应请求重新起草。</p>
+    </div>
+  </div>
+</section>
+
+<section class="band reveal" id="results">
+  <p class="eyebrow">性能评测</p>
+  <h2>实验结果</h2>
+  <p>所有实验都在同一台配有两张 A100 80GB 的机器上进行，两张卡通过 NVLink 互连。各方法在同一个编译优化的推理引擎中使用 greedy decoding，共用 CUDA Graph、vLLM Marlin MoE kernel 和 Triton attention。</p>
+
+  <h3>从 1 到 16 个并发请求，能快多少？</h3>
+  <p>双卡方案要和两张卡都在处理请求的基线比较。我们在 GSM8K、MATH-500、AIME25、HumanEval、MBPP 和 MT-Bench 六个完整数据集上测试，并发度从 1 到 16。每个请求生成至 EOS 或达到 1,024 个新 token。单请求时，AR、DFlash2 和 2DSD 各用一张卡。并发度 C ≥ 2 时，这三种方法都在两张卡上各运行一个独立副本（DP=2），与双卡方案使用相同的硬件资源。下图以满并发解码吞吐量（decode tok/s）计算加速比。</p>
+  <figure id="fig-speedup">
+    <div class="chart-card">
+      <div class="rv-head">
+        <strong>双 A100 上相对 AR（DP=2）的加速比</strong>
+        <div class="speedup-pick"><span>并发请求数</span><div class="segmented" role="group" aria-label="并发请求数"></div></div>
+      </div>
+      <div class="legend"></div>
+      <div class="chart"></div>
+    </div>
+    <figcaption><span class="speedup-note" aria-live="polite"></span> 加速比越高越好。Average 为六个数据集各自加速比的算术平均值。</figcaption>
+  </figure>
+  <p>下表给出同一组实验在六个数据集上等权平均的解码吞吐量，单位为 tok/s。</p>
+  <div class="tbl-card"><div class="tbl-wrap"><table id="tbl-m13"></table></div></div>
+
+  <h3>局限性</h3>
+  <ul class="limit-list">
+    <li>随着并发度从 2 升至 16，RelayLoop 相对 DFlash2（DP=2）的加速比从 1.16× 降至 1.04×。提前读出和失配后的重建都会增加计算量。GPU 算力有余量时，这些操作几乎不增加延迟。高并发下，解码逐渐受算力限制，额外计算开始占用实际的解码时间。</li>
+    <li>对模型组合有要求。draft model 需要能用浅层特征预测下一个 block，target model 的浅审也要能可靠地预测终验结果。公开的 Inkling 2 Mini DFlash2 draft model 没有针对 Loop 1 的特征训练。我们测试时，浅审与终验的一致率只有 22%，未能获得加速。</li>
+    <li>本页的性能结果仅覆盖 TML-d24-varloop。接下来我们会在更多 Looped Transformer 上验证。</li>
+  </ul>
+</section>
+
+<section id="references" class="reveal">
+  <p class="eyebrow">相关工作</p>
+  <h2>参考文献</h2>
+  <ol class="refs">
+    <li id="r-dflash">Inkling 2 Mini 的 DFlash2 draft model，以及 2DSD 发布的 <a href="https://huggingface.co/minseo25/2dsd-inkling-2-mini-varloop-dflash2-drafter">VarLoop DFlash2 draft model</a>。</li>
+    <li id="r-ssd">Kumar, Dao, May. Speculative Speculative Decoding. ICLR 2026. arXiv:2603.03251.</li>
+    <li id="r-loopspec">LoopSpec: Pipelined Self-Speculative Decoding for Looped Transformers. arXiv:2609.17184.</li>
+    <li id="r-wavefront">WaveFront Decoding: Parallelized Self-Speculative Decoding for Looped Language Models. arXiv:2609.23033.</li>
+    <li id="r-loopfill">LoopFill: Pipelined Multi-Token Speculative Decoding for Looped Transformers. arXiv:2611.19649.</li>
+    <li id="r-foresight">Meet the Future Halfway: Foresight-Guided Speculative Decoding for Looped Transformers. arXiv:2611.40037.</li>
+    <li id="r-loopahead">LoopAhead: Speculating Ahead for Faster Decoding in Looped Language Models. arXiv:2610.21594.</li>
+    <li id="r-loopmax">LoopMax: Aggressive Speculative Decoding for Looped Transformers. arXiv:2612.11533.</li>
+    <li id="r-floodgates">Looped Models are Fast Multi-Token Predictors (Floodgates). arXiv:2611.33896.</li>
+    <li id="r-late">Late Entry in Looped Language Models. arXiv:2611.24576.</li>
+    <li id="r-2dsd">2DSD，沿 token 与深度两个维度做投机解码。SqueezeAILab 在 GitHub 上发布的 vLLM 分支。</li>
+    <li id="r-mirror">Mirror Speculative Decoding: Breaking the Serial Barrier in LLM Inference. arXiv:2510.13161.</li>
+    <li id="r-relay">世界田联。男子 4×100 米接力世界纪录，牙买加队（Carter、Frater、Blake、Bolt），36.84 秒，2012 年 8 月 11 日于伦敦。男子 100 米世界纪录，Usain Bolt，9.58 秒，2009 年 8 月 16 日于柏林。</li>
+  </ol>
+</section>
+
+<section class="band reveal" id="citation">
+  <p class="eyebrow">引用</p>
+  <h2>BibTeX</h2>
+  <div class="bib-card">
+    <div class="bib-bar">
+      <span class="bib-label">BibTeX 条目</span>
+      <button class="copy-btn" id="copy-bib" type="button" aria-label="复制 BibTeX 引用">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="8.5" height="8.5" rx="1.8"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
+        <span>复制</span>
+      </button>
+    </div>
+    <pre class="bib" id="bib-code">@misc{relayloop2026,
+  title  = {RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers},
+  author = {Wei, Linye and Liang, Yihao and Li, Meng},
+  year   = {2026},
+  note   = {Project page}
+}</pre>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span class="footer-brand"><svg class="logo" viewBox="0 14 64 36" aria-hidden="true"><g fill="none" stroke-width="5.8" stroke-linecap="round"><path stroke="currentColor" d="M37.15 37.40 A11.5 11.5 0 0 1 27 43.5 H17 A11.5 11.5 0 1 1 17 20.5 H20.5"/><path stroke="var(--brand)" d="M25.84 34.78 A11.5 11.5 0 0 1 37 20.5 H47"/><path stroke="var(--brand)" opacity="0.76" d="M54.70 23.45 A11.5 11.5 0 0 1 57.94 28.45"/><path stroke="var(--brand)" opacity="0.48" d="M57.51 36.68 A11.5 11.5 0 0 1 53.76 41.30"/><path stroke="var(--brand)" opacity="0.26" d="M45.8 43.5 H42.5"/></g></svg>RelayLoop</span>
+    <span>项目主页 · 2026</span>
+    <span class="footer-links">
+      <a href="#top">回到顶部</a>
+      <a href="#results">实验结果</a>
+      <a href="#citation">BibTeX</a>
+    </span>
+  </div>
+</footer>
+
+<script src="../assets/data/demo.js?v=47"></script>
+<script src="../assets/js/results.js?v=51"></script>
+<script src="../assets/js/schedule.js?v=51"></script>
+<script src="../assets/js/glass.js?v=7"></script>
+<script src="../assets/js/motion.js?v=3"></script>
+<script src="../assets/js/demo.js?v=54"></script>
+<script src="../assets/js/walkthrough.js?v=47"></script>
+<script src="../assets/js/charts.js?v=55"></script>
+<script src="../assets/js/relay-viz.js?v=58"></script>
+<script src="../assets/js/page.js?v=65"></script>
+</body>
+</html>

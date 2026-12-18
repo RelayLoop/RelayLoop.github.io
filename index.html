@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="canonical" href="https://relayloop.github.io/">
+  <link rel="alternate" hreflang="en" href="https://relayloop.github.io/">
+  <link rel="alternate" hreflang="zh-CN" href="https://relayloop.github.io/cn/">
   <title>RelayLoop: Relaying the Loop Across GPUs for Speculative Decoding of Looped Transformers</title>
   <meta name="description" content="RelayLoop splits the recurrent loop of a looped transformer across two GPUs so GPU B prepares the next block while GPU A finishes verifying the current one. On a single request, it decodes at 3.58x the speed of autoregressive decoding and 1.40x that of DFlash2. With 2-16 concurrent requests on the same two GPUs, it reaches 2.95-3.11x autoregressive decoding and 1.04-1.16x DFlash2. No extra training is needed.">
   <meta property="og:type" content="article">
@@ -14,7 +17,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="On one request, RelayLoop runs at 3.58× the speed of AR and 1.40× that of DFlash2. Four blocks with solo starts take 81 ms; overlapped as a relay they take 58 ms.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="assets/css/site.css?v=73">
+  <link rel="stylesheet" href="assets/css/site.css?v=74">
   <link rel="icon" href="assets/figures/logo.svg?v=37">
 </head>
 <body id="top">
@@ -35,6 +38,7 @@
       <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
     </button>
   </div>
+  <a class="lang-link" href="/cn/" hreflang="zh-CN" lang="zh-CN" title="中文版" aria-label="中文版">CN</a>
 </nav>
 
 <div class="hero-shell">
@@ -356,9 +360,9 @@
 <script src="assets/js/glass.js?v=7"></script>
 <script src="assets/js/motion.js?v=3"></script>
 <script src="assets/js/demo.js?v=54"></script>
-<script src="assets/js/walkthrough.js?v=46"></script>
+<script src="assets/js/walkthrough.js?v=47"></script>
 <script src="assets/js/charts.js?v=55"></script>
-<script src="assets/js/relay-viz.js?v=57"></script>
-<script src="assets/js/page.js?v=64"></script>
+<script src="assets/js/relay-viz.js?v=58"></script>
+<script src="assets/js/page.js?v=65"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 // Page wiring: theme toggle, nav highlight, demo controls, charts, tables, BibTeX copy, scroll reveals.
 (function () {
+  const zh = document.documentElement.lang === "zh-CN";
   const R = window.RESULTS;
   const fmt = (v, d = 2) => (v == null ? "—" : typeof v === "number" ? v.toFixed(d) : v);
 
@@ -18,7 +19,7 @@
 
     const scrub = document.createElement("div");
     scrub.className = "scrubber-wrap";
-    scrub.innerHTML = `<input type="range" aria-label="Demo position" min="0" max="${demo.duration}" step="any">
+    scrub.innerHTML = `<input type="range" aria-label="${zh ? "演示进度" : "Demo position"}" min="0" max="${demo.duration}" step="any">
       <span class="demo-time" aria-hidden="true"></span>`;
     box.appendChild(scrub);
     const range = scrub.querySelector("input"), time = scrub.querySelector("span");
@@ -47,13 +48,13 @@
     const seg = document.createElement("div");
     seg.className = "segmented";
     seg.setAttribute("role", "group");
-    seg.setAttribute("aria-label", "Jump to scene");
+    seg.setAttribute("aria-label", zh ? "切换演示场景" : "Jump to scene");
     box.appendChild(seg);
 
     const scenes = demo.scenes.map((s) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = s.label;
+      b.textContent = zh ? (s.id === "race" ? "吞吐量对比" : "工作原理") : s.label;
       b.addEventListener("click", () => {
         demo.seek(s.t0);
         if (!reduced.matches) demo.play();
@@ -74,7 +75,7 @@
     demo.onTick = (t, playing) => {
       const action = playing ? "pause" : t >= demo.duration ? "replay" : "play";
       if (action !== lastAction) {
-        play.innerHTML = `${ICONS[action]}<span>${action[0].toUpperCase() + action.slice(1)}</span>`;
+        play.innerHTML = `${ICONS[action]}<span>${zh ? { play: "播放", pause: "暂停", replay: "重播" }[action] : action[0].toUpperCase() + action.slice(1)}</span>`;
         lastAction = action;
       }
       const activeIdx = scenes.findLastIndex(({ s }) => t >= s.t0);
@@ -93,7 +94,7 @@
       const value = String(Math.floor(t));
       if (lastValue !== value) {
         lastValue = value;
-        range.setAttribute("aria-valuetext", `${active.s.label}, ${value} seconds`);
+        range.setAttribute("aria-valuetext", zh ? `${active.b.textContent}，第 ${value} 秒` : `${active.s.label}, ${value} seconds`);
         time.textContent = clock(t) + " / " + clock(demo.duration);
       }
     };
@@ -171,7 +172,7 @@
       const sun = toggleBtn.querySelector(".icon-sun");
       if (moon) moon.style.display = dark ? "none" : "block";
       if (sun) sun.style.display = dark ? "block" : "none";
-      toggleBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+      toggleBtn.setAttribute("aria-label", zh ? (dark ? "切换至浅色模式" : "切换至深色模式") : (dark ? "Switch to light mode" : "Switch to dark mode"));
     }
     allDemos.forEach((d) => d.refreshTheme());
     key.querySelectorAll("i").forEach((swatch, i) => {
@@ -225,8 +226,13 @@
       buttons.forEach((b, j) => { b.classList.toggle("on", i === j); b.setAttribute("aria-pressed", String(i === j)); });
       syncPicker();
       chart.set(i);
-      note.innerHTML = `<b>${data.C[i] === 1 ? "With one request" : `With ${data.C[i]} concurrent requests`}, RelayLoop averages ${chart.average("RelayLoop", i).toFixed(2)}× the speed of AR</b>, ` +
-        `against ${chart.average("DFlash2 (DP=2)", i).toFixed(2)}× for DFlash2 (DP=2).` + (data.C[i] === 1 ? " DP=2 leaves one GPU idle here." : "");
+      const relay = chart.average("RelayLoop", i).toFixed(2);
+      const dflash = chart.average("DFlash2 (DP=2)", i).toFixed(2);
+      note.innerHTML = zh
+        ? `<b>${data.C[i] === 1 ? "单请求" : `${data.C[i]} 个并发请求`}下，RelayLoop 的平均加速比为 ${relay}×</b>，DFlash2（DP=2）为 ${dflash}×，均以 AR 为基准。` +
+          (data.C[i] === 1 ? "单请求时，DP=2 有一张卡空闲。" : "")
+        : `<b>${data.C[i] === 1 ? "With one request" : `With ${data.C[i]} concurrent requests`}, RelayLoop averages ${relay}× the speed of AR</b>, ` +
+          `against ${dflash}× for DFlash2 (DP=2).` + (data.C[i] === 1 ? " DP=2 leaves one GPU idle here." : "");
     };
     buttons.forEach((b, i) => b.addEventListener("click", () => choose(i)));
     choose(0);
@@ -241,7 +247,7 @@
 
   const keys = Object.keys(R.m13.series);
   document.getElementById("tbl-m13").innerHTML =
-    `<thead><tr><th>Method</th>${R.m13.C.map((c) => `<th class="n">C = ${c}</th>`).join("")}</tr></thead><tbody>` +
+    `<thead><tr><th>${zh ? "方法" : "Method"}</th>${R.m13.C.map((c) => `<th class="n">C = ${c}</th>`).join("")}</tr></thead><tbody>` +
     keys.map((k) => `<tr class="${k.startsWith("RelayLoop") ? "ours" : ""}"><td>${k}</td>` +
       R.m13.series[k].map((v) => `<td class="n">${v.toFixed(0)}</td>`).join("") + "</tr>").join("") + "</tbody>";
 
@@ -262,7 +268,7 @@
       `<div class="rf-bar ${cls}" style="left:${pct(t0)};width:${pct(ms)}" title="${tip}: ${ms.toFixed(1)} ms"><span>${text}</span></div>`;
     const panel = (name, rows) => {
       const end = rows[n - 1].r0 + run + (rows === solo ? S.write : 0);
-      return `<div class="rf-panel" role="img" aria-label="${name}: four blocks finish in ${end.toFixed(0)} ms">` +
+      return `<div class="rf-panel" role="img" aria-label="${name}${zh ? "，四个 block 共用时 " : ": four blocks finish in "}${end.toFixed(0)} ms">` +
         `<div class="rf-head"><b>${name}</b><span>${end.toFixed(0)} ms</span></div>` +
         rows.map((r, k) => `<div class="rf-row"><em>Block ${k + 1}</em><div class="rf-track">` +
           (r.r0 - r.s0 - start > 0.01 ? `<div class="rf-wait" style="left:${pct(r.s0 + start)};width:${pct(r.r0 - r.s0 - start)}"></div>` : "") +
@@ -272,7 +278,7 @@
           `</div></div>`).join("") + `</div>`;
     };
     document.querySelector("#fig-relay .relay-fig-plot").innerHTML =
-      panel("Four solo starts", solo) + panel("Relay", relay);
+      panel(zh ? "逐块起跑" : "Four solo starts", solo) + panel(zh ? "接力起跑" : "Relay", relay);
   }
 
   // ------------------------------------------------------------------ copy BibTeX
@@ -297,6 +303,7 @@
       }
       copyBtn.classList.add("copied");
       copyBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.5l3.1 3.1 6.5-6.8"/></svg><span>Copied</span>';
+      if (zh) copyBtn.querySelector("span").textContent = "已复制";
       clearTimeout(timer);
       timer = setTimeout(() => {
         copyBtn.classList.remove("copied");

@@ -1,17 +1,24 @@
 // The hero zooms in on individual schedule events. The Method figure keeps the full timeline.
 (function () {
+  const zh = document.documentElement.lang === "zh-CN";
   const steps = [
     {
-      start: 0, mode: "Overlap", label: "Take off early", title: "Start before the baton arrives",
-      detail: "GPU A is still verifying block 1. GPU B predicts where block 1 will end and gets block 2 up to speed.",
+      start: 0, mode: "Overlap",
+      label: zh ? "提前起跑" : "Take off early",
+      title: zh ? "在上一块终验前起草下一块" : "Start before the baton arrives",
+      detail: zh ? "GPU A 还在验证 Block 1。GPU B 先预测它的终验结果，提前起草 Block 2。" : "GPU A is still verifying block 1. GPU B predicts where block 1 will end and gets block 2 up to speed.",
     },
     {
-      start: 7.5, mode: "Handoff", label: "Take the baton", title: "Block 2 is already moving",
-      detail: "The baton is GPU A’s verified result for block 1. It matches the prediction, so block 2 goes straight on to loop 2.",
+      start: 7.5, mode: "Handoff",
+      label: zh ? "接力" : "Take the baton",
+      title: zh ? "Block 2 直接进入 Loop 2" : "Block 2 is already moving",
+      detail: zh ? "GPU A 对 Block 1 的终验与预测一致。Block 2 已跑完 Loop 1，可以从 Loop 2 接着算。" : "The baton is GPU A’s verified result for block 1. It matches the prediction, so block 2 goes straight on to loop 2.",
     },
     {
-      start: 14.5, mode: "Recovery", label: "Come back", title: "Left too early? Come back for the baton",
-      detail: "The verified result for block 3 differs from the prediction, so GPU B rebuilds block 4 from it.",
+      start: 14.5, mode: "Recovery",
+      label: zh ? "重建" : "Come back",
+      title: zh ? "预测失配，重新起草" : "Left too early? Come back for the baton",
+      detail: zh ? "Block 3 的终验与预测不符。GPU B 按终验结果重建 Block 4。" : "The verified result for block 3 differs from the prediction, so GPU B rebuilds block 4 from it.",
     },
   ];
 
@@ -45,7 +52,7 @@
       { step: 2, status: "Miss", transfer: "Baton", left: "Rebuild", right: "Verified" },
     ];
     root.innerHTML = `
-      <div class="relay-steps" role="group" aria-label="How it works">
+      <div class="relay-steps" role="group" aria-label="${zh ? "工作原理" : "How it works"}">
         ${steps.map((s, i) => `<button type="button"><span>${i + 1}</span>${s.label}</button>`).join("")}
       </div>
       <div class="relay-copy" aria-live="polite" aria-atomic="true">
